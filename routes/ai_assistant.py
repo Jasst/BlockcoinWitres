@@ -2578,7 +2578,8 @@ class CognitiveController:
     # ===== ПОТОКОВЫЙ ОТВЕТ =====
     async def stream_response(self, message: str, web_search: bool = False,
                               image_base64: str = None, image_mime: str = None,
-                              reasoning: bool = False, char_by_char: bool = None):
+                              reasoning: bool = False, char_by_char: bool = None,
+                              model: str = None):
         """
         Тонкая обёртка над StreamingResponse. Реальная генерация выполняется в
         self._stream_response_worker, запущенном как отдельная asyncio.Task
@@ -2611,6 +2612,7 @@ class CognitiveController:
                     gen_id=gen_id, push=push, message=message, web_search=web_search,
                     image_base64=image_base64, image_mime=image_mime,
                     reasoning=reasoning, char_by_char=char_by_char,
+                    model=model,
                 ),
                 name=f"stream:{gen_id}",
             )
@@ -2704,7 +2706,8 @@ class CognitiveController:
 
     async def _stream_response_worker(self, gen_id: str, push, message: str, web_search: bool = False,
                                        image_base64: str = None, image_mime: str = None,
-                                       reasoning: bool = False, char_by_char: bool = None):
+                                       reasoning: bool = False, char_by_char: bool = None,
+                                       model: str = None):
         """
         Фактическая генерация ответа. Запускается как ОТДЕЛЬНАЯ asyncio.Task
         (см. stream_response ниже) — а не как тело async-генератора, который
@@ -2971,6 +2974,7 @@ class CognitiveController:
                         max_tokens=_stream_max_tokens,
                         stop=stream_stop_tokens,
                         include_reasoning=reasoning,
+                        model=model,
                     ):
                         kind = event.get("kind")
                         if kind == "reasoning":
@@ -3131,7 +3135,7 @@ class CognitiveController:
 
     async def get_response(self, message: str, web_search: bool = False,
                            image_base64: str = None, image_mime: str = None,
-                           reasoning: bool = False):
+                           reasoning: bool = False, model: str = None):
         return await self.process_input(message, web_search, image_base64, image_mime, reasoning)
 
     def _spawn_background_task(self, coro, name: str = "") -> "asyncio.Task":
@@ -3250,6 +3254,7 @@ class AIRequest(BaseModel):
     # Раньше поля не было в модели — FastAPI/pydantic отбрасывали его молча,
     # и ссылка оставалась только в тексте сообщения на усмотрение LLM.
     url_to_fetch: Optional[str] = Field(None, max_length=2000)
+    model: Optional[str] = Field(None, max_length=200)
 
 class ResearchRequest(BaseModel):
     goal: str = Field(..., min_length=1, max_length=2000)
@@ -3262,7 +3267,7 @@ class EnhanceRequest(BaseModel):
 
 @router.post("/chat")
 async def chat_with_ai(body: AIRequest, address: str = Depends(require_auth)):
-    logger.info(f"Запрос от {address[:16]}, web={body.web_search}, reasoning={body.reasoning}")
+    logger.info(f"Запрос от {address[:16]}, web={body.web_search}, reasoning={body.reasoning}, model={body.model}")
     # url_to_fetch гарантированно попадает в текст сообщения, чтобы его увидел
     # детерминированный поиск (см. CognitiveController._force_search_if_requested)
     if body.url_to_fetch and body.url_to_fetch not in (body.message or ""):
@@ -3276,7 +3281,8 @@ async def chat_with_ai(body: AIRequest, address: str = Depends(require_auth)):
                 image_base64=body.image_base64,
                 image_mime=body.image_mime,
                 reasoning=body.reasoning,
-                char_by_char=body.char_by_char
+                char_by_char=body.char_by_char,
+                model=body.model,
             ),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache,no-store,must-revalidate", "X-Accel-Buffering": "no"}
@@ -3286,7 +3292,8 @@ async def chat_with_ai(body: AIRequest, address: str = Depends(require_auth)):
         web_search=body.web_search,
         image_base64=body.image_base64,
         image_mime=body.image_mime,
-        reasoning=body.reasoning
+        reasoning=body.reasoning,
+        model=body.model,
     )
     return {"reply": response, "meta": meta}
 
@@ -3364,6 +3371,57 @@ async def get_last_response(address: str = Depends(require_auth)):
     if not exchange:
         return {"user": None, "assistant": None}
     return exchange
+
+@router.get("/models")
+async def list_ai_models(address: str = Depends(require_auth)):
+    """Список моделей из LM Studio / OpenAI-compatible API."""
+    try:
+        import aiohttp
+        from GCN.config_ai import LM_STUDIO_URL, LM_STUDIO_API_KEY, LM_STUDIO_MODEL
+        base = LM_STUDIO_URL
+        for tail in ("/chat/completions", "/completions"):
+            if base.endswith(tail):
+                base = base[: -len(tail)]
+                break
+        base = base.rstrip("/")
+        models_url = base + "/models"
+        headers = {"Authorization": f"Bearer {LM_STUDIO_API_KEY}"}
+        timeout = aiohttp.ClientTimeout(total=10)
+        async with aiohttp.ClientSession(timeout=timeout) as session:
+            async with session.get(models_url, headers=headers) as resp:
+                if resp.status != 200:
+                    return {"models": [], "default": LM_STUDIO_MODEL, "error": f"LM Studio status {resp.status}"}
+                data = await resp.json()
+        items = []
+        for m in (data.get("data") or []):
+            mid = m.get("id") or m.get("name")
+            if mid:
+                items.append({"id": mid, "name": mid})
+        return {"models": items, "default": LM_STUDIO_MODEL}
+    except Exception as e:
+        logger.warning(f"/ai/models failed: {e}")
+        try:
+            from GCN.config_ai import LM_STUDIO_MODEL
+            default = LM_STUDIO_MODEL
+        except Exception:
+            default = "local-model"
+        return {"models": [], "default": default, "error": str(e)}
+
+
+@router.get("/status")
+async def ai_status(address: str = Depends(require_auth)):
+    """Проверка доступности LLM."""
+    try:
+        from GCN.config_ai import LM_STUDIO_URL, LM_STUDIO_MODEL, LM_STUDIO_VISION_SUPPORTED
+        return {
+            "ok": True,
+            "model": LM_STUDIO_MODEL,
+            "url": LM_STUDIO_URL,
+            "vision": bool(LM_STUDIO_VISION_SUPPORTED),
+        }
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+
 
 @router.post("/search")
 async def direct_search(body: dict, address: str = Depends(require_auth)):

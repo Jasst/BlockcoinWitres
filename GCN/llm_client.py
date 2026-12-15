@@ -2,7 +2,10 @@ import asyncio
 import aiohttp
 import logging
 from typing import List, Dict, Optional
-from GCN.config_ai import LM_STUDIO_URL, LM_STUDIO_API_KEY, LM_STUDIO_TIMEOUT, LM_STUDIO_STREAM_TIMEOUT, DEFAULT_MAX_TOKENS
+from GCN.config_ai import (
+    LM_STUDIO_URL, LM_STUDIO_API_KEY, LM_STUDIO_TIMEOUT, LM_STUDIO_STREAM_TIMEOUT,
+    DEFAULT_MAX_TOKENS, LM_STUDIO_MODEL,
+)
 import json
 
 logger = logging.getLogger(__name__)
@@ -64,6 +67,7 @@ async def call_llm_raw(
     tools: Optional[List[Dict]] = None,
     retries: int = 3,
     think: bool = False,
+    model: Optional[str] = None,
 ) -> Dict:
     """
     Возвращает сырой объект message от LLM целиком (не только content), чтобы
@@ -73,7 +77,7 @@ async def call_llm_raw(
     """
     headers = {"Content-Type": "application/json", "Authorization": f"Bearer {LM_STUDIO_API_KEY}"}
     payload = {
-        "model": "local-model",
+        "model": model or LM_STUDIO_MODEL or "local-model",
         "messages": messages if think else _no_think(messages),
         "temperature": temp,
         "max_tokens": max_tokens
@@ -120,6 +124,7 @@ async def call_llm(
     max_tokens: int = DEFAULT_MAX_TOKENS,
     retries: int = 3,
     include_reasoning: bool = False,
+    model: Optional[str] = None,
 ) -> str:
     """Универсальный вызов локальной LLM (LM Studio) — только текст ответа.
 
@@ -130,7 +135,7 @@ async def call_llm(
     чтобы reasoning не путал парсеры.
     """
     msg = await call_llm_raw(messages, temp=temp, max_tokens=max_tokens,
-                             tools=None, retries=retries, think=include_reasoning)
+                             tools=None, retries=retries, think=include_reasoning, model=model)
     content = msg.get("content", "") or ""
     if not include_reasoning:
         return content
@@ -155,6 +160,7 @@ async def call_llm_stream(
     max_tokens: int = DEFAULT_MAX_TOKENS,
     stop: Optional[List[str]] = None,
     include_reasoning: bool = True,
+    model: Optional[str] = None,
 ):
     """Потоковый вызов LLM (LM Studio).
 
@@ -172,8 +178,7 @@ async def call_llm_stream(
     """
     headers = {"Content-Type": "application/json", "Authorization": f"Bearer {LM_STUDIO_API_KEY}"}
     payload = {
-        "model": "local-model",
-        # Ход без режима рассуждений — модель не должна «думать» скрыто (экономия TTFT).
+        "model": model or LM_STUDIO_MODEL or "local-model",
         "messages": messages if include_reasoning else _no_think(messages),
         "temperature": temp,
         "max_tokens": max_tokens,

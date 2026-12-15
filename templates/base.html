@@ -14,8 +14,12 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/2.4.1/purify.min.js"></script>
   <link rel="icon" href="{{ url_for('static', path='favicon.ico') }}" type="image/x-icon">
   <link rel="apple-touch-icon" href="{{ url_for('static', path='icon-192.png') }}">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="BiChat">
   <link rel="stylesheet" href="{{ url_for('static', path='style.css') }}">
   <script src="{{ url_for('static', path='js/skeleton-loader.js') }}" defer></script>
+  <script src="{{ url_for('static', path='js/mobile-viewport.js') }}" defer></script>
 
   <!-- Единый стиль для всех страниц (дополнение к style.css) -->
   <style>
@@ -391,7 +395,7 @@
 <base target="_blank">
 </head>
 
-<body>
+<body class="{% if request.path == '/chat' %}page-chat{% endif %}">
   <a href="#main" class="sr-only">Skip to main content</a>
 
   <div class="app-container">
@@ -474,7 +478,7 @@
       <div class="call-video-container" style="position: relative; width: 100%; aspect-ratio: 1/1; background: #000; border-radius: 12px; overflow: hidden; margin-bottom: 16px; display: none;">      <video id="remoteVideo" autoplay playsinline style="width: 100%; height: 100%; object-fit: cover;"></video>
      <video id="localVideo" autoplay muted playsinline style="position: absolute; bottom: 10px; right: 10px; width: 120px; height: 90px; object-fit: cover; border-radius: 8px; border: 2px solid var(--glass-border);"></video>    </div>
 
-    <div class="call-avatar" id="callAvatar">👤</div>
+    <div class="call-avatar" id="callAvatar"><img src="/static/icons/Contact.png" width="24" height="24" alt="Contact" style="filter: invert(1);"></div>
     <div class="call-name" id="callPartnerName"></div>
     <div class="call-status" id="callStatusText"></div>
 
@@ -486,7 +490,9 @@
       <button class="call-control-btn call-end-btn" id="callEndBtn" data-i18n-title="call_end">
     <img src="/static/icons/Call.png" width="28" height="28" alt="Call" style="filter: invert(1);">
 </button>
-      <button class="call-control-btn" id="callSpeakerBtn" data-i18n-title="call_speaker">🎧</button>
+      <button class="call-control-btn" id="callSpeakerBtn" data-i18n-title="call_speaker" aria-label="Speaker">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a9 9 0 0 1 0 14"/></svg>
+      </button>
       <button class="call-control-btn" id="callVideoToggleBtn" style="display: none;" title="Turn off camera">
     <img src="/static/icons/Video.png" width="24" height="24" alt="Video" style="filter: invert(1);">
 </button>
@@ -497,7 +503,7 @@
 <!-- Modal for incoming call -->
 <div id="incomingCallModal" class="modal-overlay hidden" role="dialog" aria-modal="true">
   <div class="modal call-modal" style="max-width: 300px; text-align: center;">
-    <div class="call-avatar">📞</div>
+    <div class="call-avatar"><img src="/static/icons/Call.png" width="24" height="24" alt="Call" style="filter: invert(1);"></div>
     <div class="call-name" data-i18n="incoming_call">Incoming call</div>
     <div class="call-status"><span data-i18n="call_from">from</span> <strong id="incomingCallerName"></strong></div>
     <div class="call-actions-row">
@@ -514,6 +520,115 @@
 
 
   <div id="notification-container" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- === Phase3-вдохновлённые共通 UI-компоненты === -->
+
+  <!-- Тост-уведомление -->
+  <div id="p3-toast" role="status" aria-live="polite"></div>
+
+  <!-- Диалог настроек -->
+  <dialog class="settings-dialog" id="settingsDialog">
+    <div class="dialog-header">
+      <h2>Настройки</h2>
+      <button class="dialog-close" id="settingsCloseBtn" aria-label="Закрыть">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="dialog-body">
+      <div class="dialog-section">
+        <h3><span class="sec-dot"></span>Чат</h3>
+        <div class="dialog-row">
+          <label>Компактный режим</label>
+          <input type="checkbox" id="setCompact">
+        </div>
+        <div class="dialog-row">
+          <label>Размер текста</label>
+          <select id="setFontSize">
+            <option value="s">Маленький</option>
+            <option value="m" selected>Средний</option>
+            <option value="l">Крупный</option>
+          </select>
+        </div>
+        <div class="dialog-row">
+          <label>Прокручивать к новым сообщениям</label>
+          <input type="checkbox" id="setAutoScroll" checked>
+        </div>
+        <div class="dialog-row">
+          <label>Отправлять по Enter</label>
+          <input type="checkbox" id="setEnterSends" checked>
+        </div>
+        <div class="dialog-row">
+          <label>Показывать рассуждения</label>
+          <input type="checkbox" id="setReasoning">
+        </div>
+        <div class="dialog-row">
+          <label>Поиск в интернете</label>
+          <input type="checkbox" id="setWebSearch">
+        </div>
+      </div>
+      <div class="dialog-section">
+        <h3><span class="sec-dot"></span>Голос</h3>
+        <div class="dialog-row">
+          <label>Источник распознавания</label>
+          <select id="voiceSttSource">
+            <option value="auto">Авто</option>
+            <option value="server">Сервер</option>
+            <option value="browser">Браузер</option>
+          </select>
+        </div>
+        <div class="dialog-row">
+          <label>Язык</label>
+          <select id="voiceLang">
+            <option value="ru">Русский</option>
+            <option value="en">English</option>
+          </select>
+        </div>
+        <div class="dialog-row">
+          <label>Озвучивать ответ</label>
+          <input type="checkbox" id="voiceAutoSpeak" checked>
+        </div>
+        <div class="dialog-row">
+          <label>Перебивание голосом</label>
+          <input type="checkbox" id="voiceBargeIn" checked>
+        </div>
+      </div>
+      <div class="dialog-section">
+        <h3><span class="sec-dot"></span>Данные</h3>
+        <div class="dialog-row">
+          <span>Экспорт всех чатов</span>
+          <button class="btn-ghost" id="exportAllBtn">Скачать JSON</button>
+        </div>
+        <div class="dialog-row">
+          <span>Удалить все чаты</span>
+          <button class="btn-ghost danger" id="wipeAllBtn">Удалить</button>
+        </div>
+      </div>
+    </div>
+    <div class="dialog-footer">
+      <button class="btn-oval" id="settingsDoneBtn">Готово</button>
+    </div>
+  </dialog>
+
+  <!-- Confirm dialog -->
+  <dialog class="confirm-dialog" id="confirmDialog">
+    <form method="dialog" class="confirm-dialog-form">
+      <div class="dialog-header">
+        <h2 id="confirmTitle">?????????????</h2>
+        <button class="dialog-close" value="cancel" aria-label="???????" type="submit">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="dialog-body">
+        <p class="lead" id="confirmText"></p>
+      </div>
+      <div class="dialog-footer">
+        <button class="btn-oval" value="cancel" type="submit">??????</button>
+        <button class="btn-primary-oval" value="confirm" id="confirmYes" type="submit">???????</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Светбокс изображения -->
   <script src="{{ url_for('static', path='js/WebSocketClient.js') }}" defer></script>
   <script src="{{ url_for('static', path='js/common.js') }}" defer></script>
   <script src="{{ url_for('static', path='js/wordlist.js') }}"></script>
@@ -524,6 +639,7 @@
   <script src="{{ url_for('static', path='js/storage-encryption.js') }}" defer></script>
   <script src="{{ url_for('static', path='js/call-manager.js') }}" defer></script>
   <script src="{{ url_for('static', path='js/core.js') }}" defer></script>
+  <script src="{{ url_for('static', path='js/shared-ui.js') }}" defer></script>
   <script src="{{ url_for('static', path='js/ai-manager.js') }}" defer></script>
 
 

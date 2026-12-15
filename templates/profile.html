@@ -468,8 +468,15 @@
 </button>
         </div>
     </div>
-    <p class="text-muted form-hint" data-i18n="warning_mnemonic">⚠️ Keep this phrase secret. Never share it with anyone.</p>
-    <button class="btn-primary-oval full-width" onclick="exportMnemonicSecure()" data-i18n="export_mnemonic">🔐 Export Mnemonic</button>
+    <p class="text-muted form-hint" data-i18n="warning_mnemonic">Keep this phrase secret. Never share it with anyone.</p>
+    <button class="btn-primary-oval full-width" onclick="exportMnemonicSecure()" data-i18n="export_mnemonic">Export Mnemonic</button>
+</div>
+
+<!-- Interface Settings Card -->
+<div class="profile-card">
+    <h3>Интерфейс</h3>
+    <p class="text-muted">Тема, размер текста, компактный режим и поведение чата.</p>
+    <button class="btn-primary-oval full-width" onclick="window.SharedUI && window.SharedUI.openSettings()">Открыть настройки</button>
 </div>
 
 <!-- Connect external AI Card -->
@@ -498,12 +505,12 @@
 <div class="profile-card">
     <div class="profile-row">
         <label data-i18n="notifications">Push Notifications</label>
-        <button id="enableNotificationsBtn" class="btn-oval" data-i18n="enable_notifications">🔔 Enable</button>
+        <button id="enableNotificationsBtn" class="btn-oval" data-i18n="enable_notifications">Enable</button>
     </div>
     <h3 data-i18n="security">Security</h3>
     <div class="profile-row">
         <label data-i18n="wallet_status">Wallet Status</label>
-        <span class="status-badge status-success">● Active</span>
+        <span class="status-badge status-success"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin-right:6px;vertical-align:middle;"></span>Active</span>
     </div>
     <div class="profile-row">
         <label data-i18n="network">Network</label>
@@ -526,14 +533,16 @@
 <div id="confirmModal" class="modal-overlay hidden" role="dialog" aria-modal="true">
     <div class="modal">
         <header class="modal-header">
-            <h3>🔐 Confirm Export</h3>
-            <button class="modal-close" onclick="ModalManager.close('confirmModal')">&times;</button>
+            <h3>Confirm Export</h3>
+            <button class="modal-close" onclick="ModalManager.close('confirmModal')" aria-label="Закрыть">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
         </header>
         <div class="modal-body">
             <p data-i18n="confirm_export_text">To view your mnemonic phrase, please confirm:</p>
             <input type="text" id="confirmInput" class="input" placeholder="Type: I CONFIRM" style="text-transform: uppercase; text-align: center;">
             <p id="confirmError" class="hidden error"></p>
-            <p class="text-muted" data-i18n="confirm_warning">⚠️ This ensures you intentionally want to view sensitive data.</p>
+            <p class="text-muted" data-i18n="confirm_warning">This ensures you intentionally want to view sensitive data.</p>
         </div>
         <footer class="modal-footer">
             <button class="btn-oval outline" onclick="ModalManager.close('confirmModal')" data-i18n="cancel">Cancel</button>
@@ -547,18 +556,20 @@
     <div class="modal">
         <header class="modal-header">
             <h3 data-i18n="mnemonic">Mnemonic Phrase</h3>
-            <button class="modal-close" onclick="MnemonicManager.hide()">&times;</button>
+            <button class="modal-close" onclick="MnemonicManager.hide()" aria-label="Закрыть">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
         </header>
         <div class="modal-body">
             <div id="modalMnemonic" class="mnemonic-display"></div>
-            <p class="status-error" style="text-align:center;" data-i18n="never_share">⚠️ NEVER SHARE THIS WITH ANYONE!</p>
+            <p class="status-error" style="text-align:center;" data-i18n="never_share">NEVER SHARE THIS WITH ANYONE!</p>
             <div class="flex-row" style="justify-content:center;">
                 <button class="btn-oval outline" onclick="copyMnemonicToClipboard()" >
     <img src="/static/icons/Copy.png" width="20" height="20" alt="Copy" style="filter: invert(1);"> Copy
 </button>
             </div>
             <p class="text-muted text-center">
-                <span data-i18n="auto_clear_prefix">🔒 Auto-clear in</span>
+                <span data-i18n="auto_clear_prefix">Auto-clear in</span>
                 <span id="clearCountdown" class="accent">30</span>
                 <span data-i18n="auto_clear_suffix">s</span>
             </p>
@@ -570,8 +581,10 @@
 <div id="logoutModal" class="modal-overlay hidden" role="dialog" aria-modal="true">
     <div class="modal">
         <header class="modal-header">
-            <h3 data-i18n="confirm_logout">⚠️ Confirm Logout</h3>
-            <button class="modal-close" onclick="closeLogoutModal()">&times;</button>
+            <h3 data-i18n="confirm_logout">Confirm Logout</h3>
+            <button class="modal-close" onclick="closeLogoutModal()" aria-label="Закрыть">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
         </header>
         <div class="modal-body">
             <p data-i18n="logout_confirm_text">Are you sure you want to log out? Your session will be ended.</p>

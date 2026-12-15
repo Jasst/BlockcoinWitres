@@ -58,7 +58,7 @@
         if (pendingFile) pendingFile._objectUrl = objectUrl;
         previewContent = `<img src="${objectUrl}" style="width: 32px; height: 32px; object-fit: cover; border-radius: 4px;">`;
     } else {
-        previewContent = `<span>${type.startsWith('image') ? '🖼️' : '🎵'}</span>`;
+        previewContent = '';
     }
 
     previewContainer.innerHTML = `
@@ -1211,7 +1211,7 @@
                 <div class="reply-quote-sender">${escapeHtml(_replyQuote.sender || t('reply'))}</div>
                 <div class="reply-quote-text truncate">${escapeHtml(shortText)}</div>
             </div>
-            <button type="button" class="reply-quote-close" aria-label="Cancel reply">&times;</button>`;
+            <button type="button" class="reply-quote-close" aria-label="Cancel reply"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>`;
         box.classList.add('active');
         box.querySelector('.reply-quote-body').addEventListener('click', () => {
             window.scrollToAndHighlightMessage(_replyQuote.messageId);

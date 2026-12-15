@@ -14,34 +14,47 @@
         <input type="text" id="chatSearchInput" class="search-input" data-i18n-placeholder="search_chats" placeholder="Search chats...">
       </div>
       <div class="header-actions">
-        <button id="newChatBtn" class="btn-icon-oval" data-i18n="new_chat" title="New chat">＋</button>
+        <button id="newChatBtn" class="btn-icon-oval" data-i18n="new_chat" title="Новый чат">
+          <img src="/static/icons/AddCall.png" width="20" height="20" alt="New chat" style="filter: invert(1);">
+        </button>
       </div>
     </div>
     <div class="conversations-list" id="conversationsList">
-      <div class="empty-state"><div class="icon">💬</div><p data-i18n="select_conversation">Select or start a conversation</p></div>
+      <div class="empty-state"><div class="icon"><svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="opacity:0.5;"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><circle cx="8" cy="10" r="1.5"/><circle cx="12" cy="10" r="1.5"/><circle cx="16" cy="10" r="1.5"/></svg></div><p data-i18n="select_conversation">Выберите или начните беседу</p></div>
     </div>
   </div>
 
   <div class="chat-panel" id="chatPanel">
     <div class="chat-panel-header">
-      <button class="back-button" id="backToConversationsBtn" aria-label="Back">←</button>
+      <button class="back-button" id="backToConversationsBtn" aria-label="Назад">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+      </button>
       <div class="title">
         <span id="currentChatName" data-i18n="select_conversation">Select a conversation</span>
         <span class="subtitle" id="chatSubtitle"></span>
       </div>
       <div class="actions">
-        <button id="addToContactsBtn" class="btn-icon-oval" disabled title="Add to contacts">
-          <img src="/static/icons/Contact.png" width="20" height="20" alt="Add contact" style="filter: invert(1);">
-        </button>
-        <button id="clearConversationBtn" class="btn-icon-oval" disabled title="Clear messages">
-          <img src="/static/icons/Remove.png" width="20" height="20" alt="Clear" style="filter: invert(1);">
-        </button>
-        <button id="callButton" class="btn-icon-oval" title="Voice/Video call" style="display: none;">
-          <img src="/static/icons/Call.png" width="24" height="24" alt="Voice call" style="filter: invert(1);">
+        <button id="callButton" class="btn-icon-oval" title="Voice call" style="display: none;">
+          <img src="/static/icons/Call.png" width="22" height="22" alt="Voice call" style="filter: invert(1);">
         </button>
         <button id="videoCallButton" class="btn-icon-oval" title="Video call" style="display: none;">
-          <img src="/static/icons/Video.png" width="24" height="24" alt="Video call" style="filter: invert(1);">
+          <img src="/static/icons/Video.png" width="22" height="22" alt="Video call" style="filter: invert(1);">
         </button>
+        <div class="chat-menu-wrap">
+          <button id="chatMenuBtn" class="btn-icon-oval" type="button" title="Меню" aria-haspopup="menu" aria-expanded="false" aria-label="Меню чата">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>
+          </button>
+          <div class="chat-menu" id="chatMenu" role="menu" aria-hidden="true">
+            <button id="addToContactsBtn" class="chat-menu-item" type="button" role="menuitem" disabled>
+              <img src="/static/icons/Contact.png" width="18" height="18" alt="" style="filter: invert(1);">
+              <span>Добавить в контакты</span>
+            </button>
+            <button id="clearConversationBtn" class="chat-menu-item chat-menu-item-danger" type="button" role="menuitem" disabled>
+              <img src="/static/icons/Remove.png" width="18" height="18" alt="" style="filter: invert(1);">
+              <span>Очистить сообщения</span>
+            </button>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -60,7 +73,7 @@
     </div>
 
     <div class="messages" id="messagesContainer" role="log" aria-live="polite">
-      <div class="empty-state" id="emptyState"><div class="icon">👋</div><p data-i18n="select_conversation">Select a conversation to start chatting</p></div>
+      <div class="empty-state" id="emptyState"><div class="icon"><svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="opacity:0.5;"><path d="M2 12h20"/><path d="M5 12v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8"/><path d="M10 22h4"/></svg></div><p data-i18n="select_conversation">Выберите беседу для начала чата</p></div>
     </div>
 
     <form class="input-area" onsubmit="sendMessage(); return false;">
@@ -81,46 +94,89 @@
 
     <!-- ========== AI ЧАТ ========== -->
     <div id="aiChatContainer" class="hidden">
-      <div class="chat-panel-header">
-        <button class="back-button" id="closeAiFromChatBtn">←</button>
+      <div class="chat-panel-header ai-chat-header">
+        <button class="back-button" id="closeAiFromChatBtn" aria-label="Закрыть AI чат">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+        </button>
+        <div class="ai-avatar">AI</div>
         <div class="title">
-          <span data-i18n="ai_assistant">🤖 AI Assistant</span>
-          <span class="subtitle" id="aiStatusSubtitle" data-i18n="ai_status">Internet · Streaming</span>
+          <span id="aiChatTitle">AI Assistant</span>
+          <span class="subtitle" id="aiStatusSubtitle">Готов</span>
         </div>
         <div class="actions">
-          <!-- Кнопка "Новый AI чат" (добавлена и в header, но здесь она более логична) -->
-          <button type="button" id="aiNewChatBtn" class="btn-icon-oval" title="New AI chat">➕</button>
-          <!-- Кнопка очистки истории (удаляет сессию) -->
-          <button type="button" id="aiClearHistoryBtn" class="btn-icon-oval" title="Clear history">
+          <button type="button" id="aiSettingsBtn" class="btn-icon-oval" title="Настройки" aria-label="Настройки">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
+          <button type="button" id="aiNewChatBtn" class="btn-icon-oval" title="Новый AI чат" aria-label="Новый AI чат">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+          </button>
+          <button type="button" id="aiClearHistoryBtn" class="btn-icon-oval" title="Очистить историю" aria-label="Очистить историю">
             <img src="/static/icons/Remove.png" width="20" height="20" alt="Clear" style="filter: invert(1);">
           </button>
-          <!-- Кнопка "Стоп" (по умолчанию скрыта) -->
-
+          <button type="button" id="aiStopBtn" class="btn-icon-oval stop-btn" title="Остановить генерацию" style="display:none;">
+            <img src="/static/icons/EndCall.png" width="20" height="20" alt="Stop" style="filter: invert(1);">
+          </button>
         </div>
       </div>
-      <div id="aiMessagesContainer" class="messages"></div>
-      <form class="input-area" onsubmit="return false;">
-        <div class="input-wrapper">
-          <textarea id="aiMessageInput" placeholder="Ask AI… (paste a link to read)" rows="1" data-i18n="type_message"></textarea>
-          <div class="input-actions-left">
-            <button type="button" id="aiImageGenBtn" class="ai-tool-btn" data-tooltip="Generate image" >🎨</button>
-            <button type="button" id="aiInternetBtn" class="ai-tool-btn" data-tooltip="Web search on/off" data-active="false">🌐</button>
-            <button type="button" id="aiReasoningBtn" class="ai-tool-btn" data-tooltip="Reasoning on/off" data-active="false">🧠</button>
-            <button type="button" id="aiResearchBtn" class="ai-tool-btn" data-tooltip="Research mode (hypotheses & verification)">🔬</button>
+
+      <div id="aiMessagesContainer" class="messages ai-messages"></div>
+
+      <!-- Командная палитра (/) -->
+      <div id="aiCmdPop" role="listbox" aria-label="Команды AI" hidden></div>
+
+      <form class="input-area ai-input-area" onsubmit="return false;">
+        <div class="ai-composer">
+          <textarea id="aiMessageInput" placeholder="Спросите AI… (ссылка, /команда)" rows="1"></textarea>
+
+          <div class="ai-toolbar">
+            <div class="input-actions-left ai-tools">
+              <button type="button" id="aiImageGenBtn" class="ai-tool-btn" data-tooltip="Сгенерировать изображение">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+              </button>
+              <button type="button" id="aiInternetBtn" class="ai-tool-btn" data-tooltip="Поиск в интернете" data-active="false">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18"/></svg>
+              </button>
+              <button type="button" id="aiReasoningBtn" class="ai-tool-btn" data-tooltip="Режим рассуждений" data-active="false">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M15.1 14c.2-1 .7-1.7 1.4-2.5A4.6 4.6 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5A4.6 4.6 0 0 1 8.9 14"/></svg>
+              </button>
+              <button type="button" id="aiResearchBtn" class="ai-tool-btn" data-tooltip="Исследование">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+              </button>
+              <button type="button" id="aiVoiceBtn" class="ai-tool-btn" data-tooltip="Голосовой режим" aria-pressed="false">
+                <img src="/static/icons/Mic.png" width="20" height="20" alt="Voice mode" style="filter: invert(1);">
+              </button>
+            </div>
+
+            <div class="ai-composer-bar">
+              <div class="ai-model-select-wrap">
+                <select id="aiModelSelect" aria-label="Модель AI">
+                  <option value="">По умолчанию (из настроек сервера)</option>
+                </select>
+                <button class="btn-ghost" id="aiModelsReload" type="button" title="Обновить модели">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 6.7"/><path d="M20 5v6h-6"/></svg>
+                </button>
+              </div>
+              <div class="ai-metrics" id="aiMetrics" title="Оценка по длине ответа">
+                <span class="metric"><b id="aiMetricSpeed">—</b><i>ток/с</i></span>
+                <span class="metric"><b id="aiMetricTokens">—</b><i>ток</i></span>
+                <span class="metric"><b id="aiMetricTime">—</b><i>сек</i></span>
+              </div>
+            </div>
+
+            <div class="input-actions-right ai-actions-right">
+              <span class="voice-meter" id="aiVoiceMeter" hidden><i></i><i></i><i></i><i></i></span>
+              <span class="voice-state" id="aiVoiceState" hidden></span>
+              <span class="counter" id="aiCounter"></span>
+              <input type="file" id="aiImageInput" accept="image/*" class="sr-only">
+              <button type="button" id="aiAttachBtn" class="btn-icon-oval" title="Прикрепить изображение">
+                <img src="/static/icons/Attach.png" width="20" height="20" alt="Attach" style="filter: invert(1);">
+              </button>
+              <button type="submit" id="aiSendBtn" class="btn-primary-oval" title="Отправить" aria-label="Отправить"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4Z"/></svg></button>
+            </div>
           </div>
-          <div class="input-actions-right">
-  <input type="file" id="aiImageInput" accept="image/*" class="sr-only">
-  <button type="button" id="aiAttachBtn" class="btn-icon-oval" title="Attach image">
-    <img src="/static/icons/Attach.png" width="20" height="20" alt="Attach" style="filter: invert(1);">
-  </button>
-  <button type="submit" id="aiSendBtn" class="btn-primary-oval" title="Send" aria-label="Send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4Z"/></svg></button>
-  <!-- Новая кнопка стоп – будет видна только во время генерации -->
-  <button type="button" id="aiStopBtn" class="btn-icon-oval stop-btn" title="Stop generation" style="display:none;">⏹</button>
-</div>
         </div>
       </form>
     </div>
-    <!--style="display: none;-->
     <!-- ===== КОНЕЦ AI ЧАТА ===== -->
   </div>
 </div>
@@ -130,7 +186,9 @@
   <div class="modal">
     <header class="modal-header">
       <h3 data-i18n="start_new_chat">Start New Chat</h3>
-      <button class="modal-close" onclick="closeNewChatModal()">&times;</button>
+      <button class="modal-close" onclick="closeNewChatModal()" aria-label="Закрыть">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
     </header>
     <div class="modal-body">
       <div class="text-center">
@@ -166,7 +224,9 @@
 <!-- Image modal -->
 <div id="imageModal" class="modal-overlay hidden">
   <div class="modal" style="max-width:90vw;max-height:90vh;background:transparent;border:none;box-shadow:none;">
-    <button class="modal-close" onclick="closeImageModal()" style="position:absolute;top:16px;right:16px;color:var(--text-primary);z-index:1;">&times;</button>
+    <button class="modal-close" onclick="closeImageModal()" style="position:absolute;top:16px;right:16px;color:var(--text-primary);z-index:1;" aria-label="Закрыть">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+    </button>
     <img id="modalImage" src="" alt="Full size" style="max-width:100%;max-height:90vh;border-radius:var(--radius-md);">
     <div class="text-center" style="margin-top:16px;">
       <button class="btn-primary-oval" id="downloadImageBtn" data-i18n="download">Download</button>
@@ -269,22 +329,6 @@
     }
   });
 
-  const closeAiBtn = document.getElementById('closeAiFromChatBtn');
-  if (closeAiBtn) {
-    closeAiBtn.addEventListener('click', () => {
-      if (window.State?.currentChatAddress === 'ai_bot') {
-        const firstConv = document.querySelector('.conversation-item');
-        if (firstConv?.dataset.address) {
-          window.selectConversation(firstConv.dataset.address, '', firstConv.dataset.isGroup === '1');
-        } else {
-          if (isMobile()) window.showConversationsList();
-        }
-      } else {
-        if (isMobile()) window.showConversationsList();
-      }
-    });
-  }
-
   if (isMobile() && !window.location.search.includes('start_with')) {
     window.showConversationsList();
   }
@@ -315,6 +359,78 @@
       window.CallManager.init().then(() => { window.CallManager._initialized = true; });
     }
   });
+
+  // Панель закреплённого сообщения позиционируется по реальной высоте шапки:
+  // на iPhone она выше из-за safe-area, а на узких экранах заголовок может
+  // переноситься. Раньше был жёсткий top: 58px и панель залезала на шапку.
+  // ???? ???????? ???? (??????????????? ?????????? ??????)
+  // ???????? modal-overlay ?? ????? ?? ??? ? ?? Escape
+  (function initModalOverlays() {
+    const overlays = Array.from(document.querySelectorAll('.modal-overlay'));
+    overlays.forEach((overlay) => {
+      overlay.addEventListener('click', (e) => {
+        if (e.target !== overlay) return;
+        // ?? ????????? ????????? call-?????? ?????? ?? ???
+        if (overlay.id === 'callModal' || overlay.id === 'incomingCallModal') return;
+        if (overlay.id === 'newChatModal' && typeof window.closeNewChatModal === 'function') return window.closeNewChatModal();
+        if (overlay.id === 'imageModal' && typeof window.closeImageModal === 'function') return window.closeImageModal();
+        overlay.classList.add('hidden');
+      });
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      const openOverlay = overlays.find(o => !o.classList.contains('hidden') && o.id !== 'callModal' && o.id !== 'incomingCallModal');
+      if (!openOverlay) return;
+      if (openOverlay.id === 'newChatModal' && typeof window.closeNewChatModal === 'function') return window.closeNewChatModal();
+      if (openOverlay.id === 'imageModal' && typeof window.closeImageModal === 'function') return window.closeImageModal();
+      openOverlay.classList.add('hidden');
+    });
+  })();
+
+  (function initChatMenu() {
+    const btn = document.getElementById('chatMenuBtn');
+    const menu = document.getElementById('chatMenu');
+    if (!btn || !menu) return;
+    const close = () => { menu.classList.remove('open'); btn.setAttribute('aria-expanded', 'false'); menu.setAttribute('aria-hidden', 'true'); };
+    const open = () => { menu.classList.add('open'); btn.setAttribute('aria-expanded', 'true'); menu.setAttribute('aria-hidden', 'false'); };
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      menu.classList.contains('open') ? close() : open();
+    });
+    menu.addEventListener('click', (e) => {
+      const item = e.target.closest('button');
+      if (item && !item.disabled) close();
+    });
+    document.addEventListener('click', (e) => {
+      if (!menu.classList.contains('open')) return;
+      if (e.target.closest('.chat-menu-wrap')) return;
+      close();
+    });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  })();
+
+  (function syncChatHeaderHeight() {
+    const panel = document.getElementById('chatPanel');
+    if (!panel) return;
+    const mainHeader = panel.querySelector('.chat-panel-header');
+    const aiContainer = document.getElementById('aiChatContainer');
+    const aiHeader = aiContainer ? aiContainer.querySelector('.ai-chat-header') : null;
+
+    const apply = () => {
+      const visible = [aiHeader, mainHeader].find((h) => h && h.offsetHeight > 0);
+      panel.style.setProperty('--chat-header-h', Math.round(visible ? visible.offsetHeight : 64) + 'px');
+    };
+
+    apply();
+    if (window.ResizeObserver) {
+      const ro = new ResizeObserver(apply);
+      if (mainHeader) ro.observe(mainHeader);
+      if (aiHeader) ro.observe(aiHeader);
+    }
+    window.addEventListener('resize', apply);
+    window.addEventListener('orientationchange', () => setTimeout(apply, 250));
+  })();
 })();
 </script>
 {% endblock %}

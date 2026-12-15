@@ -18,16 +18,16 @@
             'please_enter_password': 'Please enter password',
             'wrong_password': 'Wrong password',
             'public_key_not_found': 'Public key not found for {address}',
-            'public_key_mismatch': '⚠️ Public key mismatch for {address} — possible MITM!',
+            'public_key_mismatch': 'Public key mismatch for {address} — possible MITM!',
             'no_mnemonic_available': 'No mnemonic available',
             'mnemonic_not_found': 'Mnemonic not found',
-            'no_access': '🔒 No access',
-            'no_sender_pubkey': '🔒 No sender pubkey',
-            'decrypt_error': '🔒 Decrypt error',
-            'new_message_preview': '💬 New message',
-            'read_status': '✓✓ Read',
-            'delivered_status': '✓✓ Delivered',
-            'sent_status': '✓ Sent',
+            'no_access': 'No access',
+            'no_sender_pubkey': 'No sender pubkey',
+            'decrypt_error': 'Decrypt error',
+            'new_message_preview': 'New message',
+            'read_status': 'Read',
+            'delivered_status': 'Delivered',
+            'sent_status': 'Sent',
             'online': 'Online',
             'offline': 'Offline'
         };
@@ -385,11 +385,11 @@
             window.wsClient = new window.WebSocketClient({
                 onMessage: window.handleWebSocketMessage,
                 onConnect: () => {
-                    console.log('✅ WebSocket connected');
+                    console.log('WebSocket connected');
                     if (window.loadConversations) window.loadConversations();
                     window.handlePendingCall();
                 },
-                onDisconnect: () => console.warn('⚠️ WebSocket disconnected'),
+                onDisconnect: () => console.warn('WebSocket disconnected'),
                 onError: (err) => console.error('WebSocket error:', err)
             });
             window.wsClient.setAuth(address, signatureHex, nonce);
@@ -678,7 +678,7 @@
         if (window.NotificationManager) {
             const previewText = (decrypted.content && !decrypted.content.startsWith('{'))
                 ? decrypted.content.slice(0, 80)
-                : (decrypted.fileUrl ? '📎 File' : '💬 New message');
+                : (decrypted.fileUrl ? 'File' : 'New message');
             window.NotificationManager.handleIncomingMessage?.({
                 sender: decrypted.sender,
                 sender_name: decrypted.sender_name,
@@ -820,7 +820,7 @@
                         body: JSON.stringify(subscription)
                     });
                     if (res.ok) {
-                        console.log('Push: existing subscription refreshed on server ✓');
+                        console.log('Push: existing subscription refreshed on server');
                     } else {
                         console.error('Push: server rejected existing subscription', res.status);
                         await subscription.unsubscribe();
@@ -850,7 +850,7 @@
             });
 
             if (res.ok) {
-                console.log('Push: subscription synced with server ✓');
+                console.log('Push: subscription synced with server');
             } else {
                 console.error('Push: server rejected subscription', res.status);
             }

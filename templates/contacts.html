@@ -4,398 +4,39 @@
 
 {% block content %}
 <style>
-  /* === Единая тема из wallet.html === */
-  :root {
-    --glass-bg: rgba(20, 20, 30, 0.6);
-    --glass-border: rgba(255, 255, 255, 0.08);
-    --accent-color: #565d68;
-    --accent-glow: rgba(86, 93, 104, 0.4);
-    --success-color: #4cc38a;
-    --danger-color: #e5544f;
-    --text-main: #eceef1;
-    --text-muted: #a6abb5;
-    --bg-primary: #0d0e11;
-  }
-
-  /* Анимация */
-  @keyframes fadeInUp {
-    from { opacity: 0; transform: translateY(20px); }
-    to { opacity: 1; transform: translateY(0); }
-  }
-
-  .page-container {
-    animation: fadeInUp 0.6s ease-out;
-    max-width: 1000px;
-    margin: 0 auto;
-    padding: 0 15px;
-  }
-
-  .page-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 25px;
-  }
-
-  .page-header h2 {
-    color: var(--text-main);
-    font-weight: 700;
-    font-size: 28px;
-    margin: 0;
-  }
-
-  /* Стеклянная карточка (контакты) */
-  .list-container {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    margin-bottom: 30px;
-  }
-
-  .list-item {
-    background: var(--glass-bg);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    border: 1px solid var(--glass-border);
-    border-radius: 24px;
-    padding: 20px 24px;
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
-    transition: transform 0.3s ease, box-shadow 0.3s ease;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 15px;
-  }
-
-  .list-item:hover {
-    transform: translateY(-3px);
-    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4);
-  }
-
-  .list-item .info {
-    flex: 1;
-    min-width: 0;
-  }
-
-  .list-item .info .name {
-    color: var(--text-main);
-    font-weight: 600;
-    font-size: 18px;
-  }
-
-  .list-item .info .address {
-    color: var(--text-muted);
-    font-size: 13px;
-    font-family: monospace;
-    cursor: pointer;
-  }
-
-  .list-item .actions {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-    align-items: center;
-  }
-
-  /* Кнопки — как в wallet */
-  .btn-primary-oval {
-    padding: 12px 24px;
-    border-radius: 50px;
-    border: none;
-    font-weight: 600;
-    cursor: pointer;
-    transition: all 0.2s;
-    background: linear-gradient(135deg, var(--accent-color), #565d68);
-    color: white;
-    font-size: 14px;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    box-shadow: 0 4px 15px var(--accent-glow);
-    white-space: nowrap;
-  }
-
-  .btn-primary-oval:hover {
-    opacity: 0.9;
-    transform: translateY(-2px);
-    box-shadow: 0 6px 20px var(--accent-glow);
-  }
-
-  .btn-primary-oval:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-    transform: none;
-    box-shadow: none;
-  }
-
-  .btn-oval {
-    padding: 12px 24px;
-    border-radius: 50px;
-    border: none;
-    font-weight: 600;
-    cursor: pointer;
-    transition: all 0.2s;
-    background: rgba(255, 255, 255, 0.05);
-    color: var(--text-main);
-    font-size: 14px;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    white-space: nowrap;
-    border: 1px solid var(--glass-border);
-  }
-
-  .btn-oval:hover {
-    background: rgba(255, 255, 255, 0.1);
-    transform: translateY(-1px);
-  }
-
-  .btn-icon-oval {
-    padding: 8px;
-    border-radius: 50px;
-    border: none;
-    background: rgba(255, 255, 255, 0.05);
-    color: var(--text-muted);
-    cursor: pointer;
-    transition: background 0.2s, color 0.2s;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 40px;
-    height: 40px;
-    font-size: 18px;
-  }
-
-  .btn-icon-oval:hover {
-    background: rgba(255, 255, 255, 0.1);
-    color: var(--text-main);
-  }
-
-  .btn-icon-oval[style*="color:var(--status-error);"]:hover {
-    background: rgba(229, 84, 79, 0.2);
-    color: var(--danger-color);
-  }
-
-  .full-width {
-    width: 100%;
-    justify-content: center;
-  }
-
-  /* Поля ввода */
-  .input {
-    background: rgba(0, 0, 0, 0.3);
-    border: 1px solid var(--glass-border);
-    border-radius: 50px;
-    padding: 12px 20px;
-    color: var(--text-main);
-    font-size: 14px;
-    outline: none;
-    transition: border 0.3s;
-    width: 100%;
-    box-sizing: border-box;
-  }
-
-  .input:focus {
-    border-color: var(--accent-color);
-  }
-
-  .input-monospace {
-    font-family: monospace;
-  }
-
-  /* Форма добавления контакта */
-  .add-contact-form {
-    background: var(--glass-bg);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    border: 1px solid var(--glass-border);
-    border-radius: 24px;
-    padding: 24px;
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-    align-items: center;
-    margin-top: 10px;
-  }
-
-  .add-contact-form .input {
-    flex: 1;
-    min-width: 150px;
-  }
-
-  .add-contact-form .btn-primary-oval {
-    flex-shrink: 0;
-  }
-
-  .add-contact-form .form-hint {
-    width: 100%;
-    margin: 0;
-    font-size: 12px;
-  }
-
-  .text-muted {
-    color: var(--text-muted);
-    font-size: 13px;
-  }
-
-  .form-hint {
-    margin-top: 6px;
-  }
-
-  /* Пустое состояние */
-  .empty-state {
-    text-align: center;
-    padding: 60px 20px;
-    background: var(--glass-bg);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    border: 1px solid var(--glass-border);
-    border-radius: 24px;
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
-  }
-
-  .empty-state .icon {
-    font-size: 64px;
-    margin-bottom: 20px;
-  }
-
-  .empty-state p {
-    color: var(--text-muted);
-    font-size: 18px;
-    margin-bottom: 8px;
-  }
-
-  .empty-state .text-muted {
-    font-size: 14px;
-  }
-
-  /* QR сканер */
-  .qr-scanner-container {
-    background: var(--glass-bg);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    border: 1px solid var(--glass-border);
-    border-radius: 24px;
-    padding: 24px;
-    margin-bottom: 25px;
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
-    text-align: center;
-  }
-
-  .qr-video-wrapper {
-    position: relative;
-    display: inline-block;
-    border-radius: 16px;
-    overflow: hidden;
-    background: #000;
-  }
-
-  .qr-video {
-    width: 100%;
-    max-width: 400px;
-    border-radius: 8px;
-    display: block;
-  }
-
-  .scan-result {
-    margin: 10px 0;
-    font-weight: 600;
-    color: var(--success-color);
-  }
-
-  /* Модальные окна — стеклянные */
-  .modal-overlay {
-    background: rgba(0, 0, 0, 0.7);
-    backdrop-filter: blur(4px);
-  }
-
-  .modal {
-    background: var(--glass-bg);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    border: 1px solid var(--glass-border);
-    border-radius: 24px;
-    box-shadow: 0 8px 40px rgba(0, 0, 0, 0.5);
-    color: var(--text-main);
-    max-width: 500px;
-    width: 90%;
-    margin: 20px auto;
-  }
-
-  .modal-header {
-    border-bottom: 1px solid var(--glass-border);
-    padding: 18px 24px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
-
-  .modal-header h3 {
-    margin: 0;
-    font-weight: 700;
-  }
-
-  .modal-close {
-    background: none;
-    border: none;
-    color: var(--text-muted);
-    font-size: 28px;
-    cursor: pointer;
-    padding: 0 8px;
-  }
-
-  .modal-close:hover {
-    color: var(--text-main);
-  }
-
-  .modal-body {
-    padding: 24px;
-  }
-
-  .modal-footer {
-    padding: 16px 24px;
-    border-top: 1px solid var(--glass-border);
-    display: flex;
-    justify-content: flex-end;
-    gap: 12px;
-  }
-
-  .modal-footer .btn-oval,
-  .modal-footer .btn-primary-oval {
-    min-width: 80px;
-    justify-content: center;
-  }
-
-  /* Адаптив */
+  .page-container { max-width: 980px; margin: 0 auto; padding: 8px 16px 100px; animation: uiFadeUp .35s cubic-bezier(0.2,0.8,0.2,1); }
+  .page-header { display:flex; justify-content:space-between; align-items:flex-end; gap:16px; margin: 10px 0 20px; padding: 4px 2px; }
+  .page-header h2 { margin:0; font-size: 32px; font-weight: 700; letter-spacing:-0.02em; color: var(--text-primary); }
+  .list-container { display:flex; flex-direction:column; gap:10px; margin-bottom: 18px; }
+  .list-item { display:flex; justify-content:space-between; align-items:center; gap:16px; padding: 16px 18px; background: rgba(255,255,255,0.035); border:1px solid rgba(255,255,255,0.07); border-radius: 20px; box-shadow: 0 4px 14px rgba(0,0,0,0.10); transition: transform .18s ease, background-color .18s ease, border-color .18s ease, box-shadow .18s ease; }
+  .list-item:hover { transform: translateY(-2px); background: rgba(255,255,255,0.055); border-color: rgba(255,255,255,0.12); box-shadow: 0 10px 24px rgba(0,0,0,0.16); }
+  .list-item .info { flex:1; min-width:0; }
+  .list-item .info .name { color: var(--text-primary); font-weight: 650; font-size: 16px; letter-spacing:-0.01em; }
+  .list-item .info .address { color: var(--text-muted); font-size: 13px; font-family: var(--font-mono); cursor:pointer; margin-top: 4px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .list-item .actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .btn-primary-oval { padding: 12px 20px; border-radius: 14px; border: 1px solid transparent; font-weight: 650; cursor:pointer; transition: all .18s ease; background: #f1f2f4; color:#111318; font-size:14px; display:inline-flex; align-items:center; gap:8px; box-shadow: 0 4px 14px rgba(0,0,0,0.12); white-space:nowrap; }
+  .btn-primary-oval:hover { transform: translateY(-1px); background:#fff; }
+  .btn-primary-oval:active, .btn-oval:active, .btn-icon-oval:active { transform: scale(0.98); }
+  .btn-primary-oval:disabled { opacity:.55; cursor:not-allowed; transform:none; box-shadow:none; }
+  .btn-oval { padding: 12px 20px; border-radius: 14px; border:1px solid rgba(255,255,255,0.08); font-weight: 600; cursor:pointer; transition: all .18s ease; background: rgba(255,255,255,0.04); color: var(--text-primary); font-size:14px; display:inline-flex; align-items:center; gap:8px; white-space:nowrap; }
+  .btn-oval:hover { background: rgba(255,255,255,0.08); transform: translateY(-1px); }
+  .btn-icon-oval { border-radius: 12px; border:1px solid rgba(255,255,255,0.06); background: rgba(255,255,255,0.04); color: var(--text-secondary); cursor:pointer; transition: all .18s ease; display:inline-grid; place-items:center; width:40px; height:40px; font-size:18px; }
+  .btn-icon-oval:hover { background: rgba(255,255,255,0.09); color: var(--text-primary); }
+  .btn-icon-oval[style*="color:var(--status-error);"]:hover { background: rgba(229,84,79,0.16); color: var(--danger-color); }
+  .full-width { width:100%; justify-content:center; }
+  .input { background: rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.08); border-radius: 14px; padding: 12px 16px; color: var(--text-primary); font-size:14px; outline:none; transition: border-color .18s ease, box-shadow .18s ease, background-color .18s ease; width:100%; box-sizing:border-box; min-height:46px; }
+  .input:focus { border-color: rgba(174,183,196,0.45); box-shadow: 0 0 0 3px rgba(174,183,196,0.10); background: rgba(255,255,255,0.06); }
+  .input-monospace { font-family: var(--font-mono); }
+  .add-contact-form { background: rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.07); border-radius: 22px; padding: 20px; box-shadow: 0 8px 24px rgba(0,0,0,0.14); display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin-top: 10px; }
   @media (max-width: 768px) {
-    .page-header {
-      flex-wrap: wrap;
-      gap: 12px;
-    }
-    .page-header h2 {
-      font-size: 24px;
-    }
-    .list-item {
-      flex-direction: column;
-      align-items: stretch;
-    }
-    .list-item .actions {
-      justify-content: flex-start;
-    }
-    .add-contact-form {
-      flex-direction: column;
-      align-items: stretch;
-    }
-    .add-contact-form .btn-primary-oval {
-      width: 100%;
-      justify-content: center;
-    }
-    .modal {
-      width: 95%;
-      margin: 10px auto;
-    }
+    .page-container { padding: 8px 12px 100px; }
+    .page-header { margin: 6px 0 16px; }
+    .page-header h2 { font-size: 30px; }
+    .list-item { padding: 14px; border-radius: 18px; align-items:flex-start; }
+    .list-item .actions { width: 100%; justify-content: flex-start; }
+    .add-contact-form { padding: 16px; }
   }
+  body.light-theme .list-item, body.light-theme .add-contact-form { background: rgba(255,255,255,0.78); border-color: rgba(20,22,26,0.08); }
 </style>
 
 <div class="page-container">
@@ -481,7 +122,7 @@
       const modalHtml = `
         <div id="${modalId}" class="modal-overlay hidden">
           <div class="modal" style="max-width:400px;">
-            <header class="modal-header"><h3>${escapeHtml(options.title)}</h3><button class="modal-close" data-close>&times;</button></header>
+            <header class="modal-header"><h3>${escapeHtml(options.title)}</h3><button class="modal-close" data-close aria-label="Закрыть"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></header>
             <div class="modal-body">${options.bodyHtml || ''}</div>
             <footer class="modal-footer">
               ${options.buttons.map(btn => `<button class="${btn.className || 'btn-oval'}" data-action="${btn.action}">${escapeHtml(btn.label)}</button>`).join('')}
@@ -540,7 +181,7 @@
       allContacts = data.contacts;
       if (allContacts.length === 0) {
         container.innerHTML = `<div class="empty-state">
-  <div class="icon">👥</div>
+  <div class="icon"></div>
   <p data-i18n="no_contacts">No contacts</p>
   <p class="text-muted" data-i18n="add_contact_hint">Add a contact to start chatting</p>
 </div>`;
@@ -676,14 +317,14 @@
         allContacts = allContacts.filter(c => c.address.toLowerCase() !== address.toLowerCase());
         window.NotificationManager?.showToast(i18next.t('contact_deleted'), 'success');
         if (allContacts.length === 0) {
-          $('contactsList').innerHTML = `<div class="empty-state"><div class="icon">👥</div><p>${i18next.t('no_contacts')}</p><p class="text-muted">${i18next.t('add_contact_hint')}</p></div>`;
+          $('contactsList').innerHTML = `<div class="empty-state"><div class="icon"></div><p>${i18next.t('no_contacts')}</p><p class="text-muted">${i18next.t('add_contact_hint')}</p></div>`;
         }
       } else {
         const data = await res.json();
         window.NotificationManager?.showToast(data.error || i18next.t('delete_failed'), 'error');
       }
     } catch (error) { console.error(error); window.NotificationManager?.showToast(i18next.t('network_error'), 'error'); }
-    finally { btn.disabled = false; btn.classList.remove('btn-loading'); btn.innerHTML = '✕'; }
+    finally { btn.disabled = false; btn.classList.remove('btn-loading'); btn.textContent = 'OK'; }
   }
 
   document.addEventListener('DOMContentLoaded', function() {

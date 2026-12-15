@@ -174,7 +174,7 @@
         </div>
         <div class="balance-sub-row">
           <span data-i18n="network_status_label">Network:</span>
-          <span style="color: var(--success-color);" data-i18n="network_connected">● Connected</span>
+          <span style="color: var(--success-color); display:inline-flex; align-items:center; gap:6px;" data-i18n="network_connected"><span style="width:8px;height:8px;border-radius:50%;background:currentColor;display:inline-block;"></span>Connected</span>
         </div>
       </div>
     </div>
@@ -182,7 +182,7 @@
     <!-- Майнинг -->
     <div class="glass-card mining-card" id="miningCard">
       <div class="mining-header">
-        <div class="mining-title" data-i18n="mining_title">⛏️ Mining</div>
+        <div class="mining-title" data-i18n="mining_title">Mining</div>
         <div class="mining-badge" id="miningBadge">
           <span class="pulse-dot"></span>
           <span id="miningBadgeText" data-i18n="mining_waiting">Waiting</span>
@@ -196,18 +196,20 @@
       </div>
 
       <div class="mining-actions">
-        <button id="startMiningBtn" class="btn-mine start" onclick="startMining()" data-i18n="start_mining_btn">⚡ Start Mining</button>
-        <button id="stopMiningBtn" class="btn-mine stop hidden" onclick="stopMining()" data-i18n="stop_mining_btn">⏹ Stop</button>
+        <button id="startMiningBtn" class="btn-mine start" onclick="startMining()" data-i18n="start_mining_btn">Start Mining</button>
+        <button id="stopMiningBtn" class="btn-mine stop hidden" onclick="stopMining()" data-i18n="stop_mining_btn">
+          <img src="/static/icons/EndCall.png" width="16" height="16" alt="Stop" style="filter: invert(1);"> Stop
+        </button>
       </div>
     </div>
   </div>
 
   <!-- ВКЛАДКИ -->
   <div class="tabs-nav">
-    <button class="tab-btn active" onclick="switchTab('tab-stake')" data-i18n="staking_tab">🔒 Staking</button>
-    <button class="tab-btn" onclick="switchTab('tab-transfer')" data-i18n="transfer_tab">💸 Transfers</button>
-    <button class="tab-btn" onclick="switchTab('tab-history')" data-i18n="history_tab">📜 History</button>
-    <button class="tab-btn" onclick="switchTab('tab-network')" data-i18n="network_tab">🌐 Network</button>
+    <button class="tab-btn active" onclick="switchTab('tab-stake')" data-i18n="staking_tab">Staking</button>
+    <button class="tab-btn" onclick="switchTab('tab-transfer')" data-i18n="transfer_tab">Transfers</button>
+    <button class="tab-btn" onclick="switchTab('tab-history')" data-i18n="history_tab">History</button>
+    <button class="tab-btn" onclick="switchTab('tab-network')" data-i18n="network_tab">Network</button>
   </div>
 
   <!-- Вкладка: Стейкинг -->
@@ -228,7 +230,7 @@
   <!-- Вкладка: Переводы (Send/Receive) -->
   <div id="tab-transfer" class="tab-content">
     <div class="glass-card" style="margin-bottom: 20px;">
-      <h3 style="margin-top:0;" data-i18n="send_coins_title">📤 Send BlockCoin</h3>
+      <h3 style="margin-top:0;" data-i18n="send_coins_title">Send BlockCoin</h3>
       <div class="form-row">
         <input type="text" id="sendAddress" class="input" placeholder="Recipient address (64 hex)" maxlength="64" data-i18n-placeholder="recipient_address">
         <button class="btn-action outline" onclick="QRManager.openForWallet()" title="Scanner" >
@@ -254,7 +256,7 @@
     </div>
 
     <div class="glass-card">
-      <h3 style="margin-top:0;" data-i18n="receive_title">📥 Receive BlockCoin</h3>
+      <h3 style="margin-top:0;" data-i18n="receive_title">Receive BlockCoin</h3>
       <div class="profile-row" style="border: none; padding-top: 0;">
         <label data-i18n="your_address_label">Your address:</label>
         <div style="display: flex; align-items: center; gap: 10px;">
@@ -264,7 +266,7 @@
 </button>
         </div>
       </div>
-      <button id="toggleQRBtn" class="btn-action outline" style="width: 100%; margin-top: 10px;" onclick="toggleReceiveQR()" data-i18n="show_qr_btn">📱 Show QR Code</button>
+      <button id="toggleQRBtn" class="btn-action outline" style="width: 100%; margin-top: 10px;" onclick="toggleReceiveQR()" data-i18n="show_qr_btn">Show QR Code</button>
       <div id="qrBlock" class="hidden qr-container animate-fade">
         <div id="qrcode"></div>
         <div class="qr-actions">
@@ -282,7 +284,7 @@
   <!-- Вкладка: История -->
   <div id="tab-history" class="tab-content">
     <div class="glass-card">
-      <h3 style="margin-top:0;" data-i18n="history_title">📜 Transaction History</h3>
+      <h3 style="margin-top:0;" data-i18n="history_title">Transaction History</h3>
       <div id="txList" class="list-container">
         <div class="loading" data-i18n="loading_history">Loading…</div>
       </div>
@@ -292,7 +294,7 @@
   <!-- Вкладка: Сеть -->
   <div id="tab-network" class="tab-content">
     <div class="glass-card" id="stakingCard">
-      <h3 style="margin-top:0;" data-i18n="network_stats_title">🌐 Network Statistics</h3>
+      <h3 style="margin-top:0;" data-i18n="network_stats_title">Network Statistics</h3>
       <div class="profile-row"><label data-i18n="total_supply_label">Total Supply</label><span class="value" id="totalSupply">0.000000</span></div>
       <div class="profile-row" id="remainingRow"><label data-i18n="remaining_supply_label">Remaining to mine</label><span class="value" id="remainingSupply">∞</span></div>
       <div class="profile-row"><label data-i18n="staking_pool_label">Staking Pool Balance</label><span class="value" id="stakingPoolBalance">0.000000</span></div>

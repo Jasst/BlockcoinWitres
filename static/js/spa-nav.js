@@ -86,7 +86,7 @@
         }
         const displayName = name || (address.slice(3, 8) + '…');
         const nameEl = document.getElementById('currentChatName');
-        if (nameEl) nameEl.textContent = '🤖 ' + displayName;
+        if (nameEl) nameEl.textContent = displayName;
         const subtitleEl = document.getElementById('chatSubtitle');
         if (subtitleEl) subtitleEl.textContent = 'AI Assistant';
         if (typeof window._enableChatControls === 'function') window._enableChatControls();
@@ -133,7 +133,7 @@
       btn.id = 'newAiChatBtn';
       btn.className = 'btn-icon-oval';
       btn.title = 'New AI chat';
-      btn.innerHTML = '🤖+';
+      btn.innerHTML = 'AI+';
       btn.onclick = function () {
         const id = window.createAiSession();
         if (window.loadAiSessionsIntoConversations) window.loadAiSessionsIntoConversations();
@@ -240,6 +240,7 @@
       document.querySelectorAll('.bottom-nav-item').forEach(a => {
         a.classList.toggle('active', a.getAttribute('href') === target.pathname);
       });
+      document.body.classList.toggle('page-chat', target.pathname === '/chat');
       document.body.classList.remove('chat-open');
 
       // 7. Переводим свежий контент
@@ -292,5 +293,5 @@
   // without chat markup, e.g. "Reply" from contacts -> open /chat first).
   window.spaNavigate = function (url) { navigate(url, true); };
 
-  console.log('✅ SPA navigation enabled');
+  console.log('SPA navigation enabled');
 })();

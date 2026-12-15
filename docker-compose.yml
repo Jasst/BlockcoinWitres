@@ -22,10 +22,10 @@ services:
     image: coturn/coturn:latest
     container_name: dark-coturn
     ports:
-      - "3478:3478"
-      - "3478:3478/udp"
-      - "5349:5349"
-      - "49160-49200:49160-49200/udp"
+      - "3479:3479"
+      - "3479:3479/udp"
+      - "5350:5350"
+      - "49601-49990:49601-49990/udp"
     volumes:
       - ./turnserver.conf:/etc/turnserver.conf:ro
       - C:/nginx/ssl:/etc/nginx/ssl:ro

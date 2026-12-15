@@ -11,15 +11,16 @@ MEMORY_BASE_DIR = Path(__file__).resolve().parent.parent / "ai_memory_v3"
 MEMORY_BASE_DIR.mkdir(exist_ok=True)
 
 # -------------------------------
-# LLM (LM Studio)
+# LLM (LM Studio / OpenAI-compatible)
 # -------------------------------
-LM_STUDIO_URL = "http://localhost:1234/v1/chat/completions"
-LM_STUDIO_API_KEY = "lm-studio"
-LM_STUDIO_TIMEOUT = 1800          # увеличено с 600 до 1800 сек (30 мин) для длительных запросов
-LM_STUDIO_STREAM_TIMEOUT = 2700   # увеличено с 900 до 2700 сек (45 мин) для потоковых ответов
-LM_STUDIO_USE_STREAM = True
-LM_STUDIO_VISION_SUPPORTED = True
-DEFAULT_MAX_TOKENS = 4096         # увеличенная длина ответа по умолчанию (было 2048)
+LM_STUDIO_URL = os.getenv("LM_STUDIO_URL", "http://localhost:1234/v1/chat/completions")
+LM_STUDIO_API_KEY = os.getenv("LM_STUDIO_API_KEY", "lm-studio")
+LM_STUDIO_MODEL = os.getenv("LM_STUDIO_MODEL", "local-model")
+LM_STUDIO_TIMEOUT = int(os.getenv("LM_STUDIO_TIMEOUT", "1800"))
+LM_STUDIO_STREAM_TIMEOUT = int(os.getenv("LM_STUDIO_STREAM_TIMEOUT", "2700"))
+LM_STUDIO_USE_STREAM = os.getenv("LM_STUDIO_USE_STREAM", "true").lower() not in ("0", "false", "no", "off")
+LM_STUDIO_VISION_SUPPORTED = os.getenv("LM_STUDIO_VISION_SUPPORTED", "true").lower() not in ("0", "false", "no", "off")
+DEFAULT_MAX_TOKENS = int(os.getenv("LM_STUDIO_MAX_TOKENS", "4096"))
 
 # -------------------------------
 # Reasoning / теги <thought>
@@ -113,7 +114,7 @@ PARALLEL_FETCH_LIMIT = 8
 DDG_MIN_INTERVAL = 1.2
 DDG_MAX_RETRIES = 3
 SEARCH_CACHE_MAX_SIZE = 200
-AUTO_SEARCH_ENABLED = True
+AUTO_SEARCH_ENABLED = os.getenv('AUTO_SEARCH_ENABLED','false').lower() in ('1','true','yes','on')
 MAX_SEARCH_ATTEMPTS = 3
 ENABLE_QUERY_REWRITE = True
 EXTRACT_FACTS_FROM_SEARCH = True

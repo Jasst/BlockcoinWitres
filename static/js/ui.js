@@ -180,10 +180,31 @@
         return container.scrollHeight - container.scrollTop - container.clientHeight <= threshold;
     }
 
+    function scrollToBottom(container, behavior = 'auto') {
+        if (!container) return;
+        container.scrollTo({ top: container.scrollHeight, behavior });
+    }
+
+    function scrollToBottomReliable(container, behavior = 'auto') {
+        if (!container) return;
+        const doScroll = () => { container.scrollTop = container.scrollHeight; };
+        if (behavior === 'smooth') {
+            scrollToBottom(container, 'smooth');
+        } else {
+            doScroll();
+        }
+        requestAnimationFrame(() => {
+            doScroll();
+            // After images/fonts/layout settle, keep the latest message in view.
+            setTimeout(doScroll, 80);
+            setTimeout(doScroll, 220);
+        });
+    }
+
     function smartScrollToBottom(container, force = false) {
         if (!container) return;
         if (force || isUserAtBottom(container)) {
-            container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+            scrollToBottom(container, 'smooth');
         } else {
             showNewMessagesBadge();
         }
@@ -197,7 +218,7 @@
         badge.style.cssText = 'position:absolute;bottom:110px;right:20px;background:var(--accent);color:var(--text-inverse);border:none;padding:8px 16px;border-radius:20px;font-size:12px;font-weight:600;cursor:pointer;box-shadow:var(--shadow-md);z-index:100;display:flex;align-items:center;gap:6px;';
         badge.onclick = () => {
             const c = document.getElementById('messagesContainer');
-            if (c) { c.scrollTo({ top: c.scrollHeight, behavior: 'smooth' }); badge.remove(); }
+            if (c) { scrollToBottomReliable(c, 'smooth'); badge.remove(); }
         };
         // ИСПРАВЛЕНО: раньше искали .main-content, которого нет в вёрстке — бейдж никогда не показывался
         const anchor = document.querySelector('.chat-panel') || document.querySelector('.chat-layout') || document.body;
@@ -291,7 +312,7 @@
             const safeType = Utils.escapeHtml(msg.fileType || '');
             mediaHtml = `<div class="file-attachment" data-url="${safeUrl}"
                          data-key="${safeKey}" data-iv="${safeIv}" data-type="${safeType}">
-                         <span>⏳ ${t('decrypting')}</span></div>`;
+                         <span>${t('decrypting')}</span></div>`;
             setTimeout(() => decryptAndShowAttachment(messageDiv), 0);
         }
 
@@ -319,9 +340,9 @@
         let statusHtml = '';
         if (msg.is_mine) {
             const st = msg.status || 'sent';
-            let icon = '✓', cls = 'msg-status--sent';
-            if (st === 'delivered') { icon = '✓✓'; cls = 'msg-status--delivered'; }
-            else if (st === 'read')  { icon = '✓✓'; cls = 'msg-status--read'; }
+            let icon = '', cls = 'msg-status--sent';
+            if (st === 'delivered') { icon = ''; cls = 'msg-status--delivered'; }
+            else if (st === 'read')  { icon = ''; cls = 'msg-status--read'; }
             statusHtml = `<span class="msg-status ${cls}">${icon}</span>`;
         }
 
@@ -388,9 +409,9 @@
         const icon = msgDiv.querySelector('.msg-status');
         if (!icon) return;
         icon.classList.remove('msg-status--sent', 'msg-status--delivered', 'msg-status--read');
-        if (status === 'sent')      { icon.textContent = '✓';  icon.classList.add('msg-status--sent'); }
-        else if (status === 'delivered') { icon.textContent = '✓✓'; icon.classList.add('msg-status--delivered'); }
-        else if (status === 'read') { icon.textContent = '✓✓'; icon.classList.add('msg-status--read'); }
+        if (status === 'sent')      { icon.textContent = '';  icon.classList.add('msg-status--sent'); }
+        else if (status === 'delivered') { icon.textContent = ''; icon.classList.add('msg-status--delivered'); }
+        else if (status === 'read') { icon.textContent = ''; icon.classList.add('msg-status--read'); }
     }
 
     async function fetchUserStatuses(addresses) {
@@ -411,7 +432,7 @@
             const data = await res.json();
             if (!res.ok || !data.conversations?.length) {
                 // ИИ-сессии живут в localStorage: добавляем их и в пустой список
-                container.innerHTML = `<div class="empty-state"><div class="icon">💬</div><p>${t('no_conversations')}</p><button class="btn-primary-oval" onclick="openNewChatModal()">${t('start_one')}</button></div>`;
+                container.innerHTML = `<div class="empty-state"><div class="icon"></div><p>${t('no_conversations')}</p><button class="btn-primary-oval" onclick="openNewChatModal()">${t('start_one')}</button></div>`;
                 window.loadAiSessionsIntoConversations && window.loadAiSessionsIntoConversations();
                 return;
             }
@@ -495,8 +516,15 @@
         }
 
         if (messages && inputArea) {
-            const height = inputArea.offsetHeight;
-            messages.style.paddingBottom = (height + 20) + 'px';
+            if (isAiActive) {
+                // В AI-чате композер находится в потоке (static), поэтому
+                // дополнительный отступ под ним не нужен — иначе внизу
+                // появляется пустая полоса высотой с композер.
+                messages.style.paddingBottom = '';
+            } else {
+                const height = inputArea.offsetHeight;
+                messages.style.paddingBottom = (height + 20) + 'px';
+            }
         }
     };
 
@@ -588,7 +616,7 @@
         const container = document.getElementById('messagesContainer');
         if (!container) return;
         if (!chatWithAddress) {
-            if (!isNewMessage) container.innerHTML = `<div class="empty-state animate-fade"><div class="icon">💬</div><p>${t('select_conversation_to_start')}</p></div>`;
+            if (!isNewMessage) container.innerHTML = `<div class="empty-state animate-fade"><div class="icon"></div><p>${t('select_conversation_to_start')}</p></div>`;
             _enableChatControls();
             return;
         }
@@ -608,7 +636,7 @@
                     try {
                         displayMsg = await window.processMessageDecryption(msg);
                     } catch(e) {
-                        displayMsg = { ...msg, content: '🔒 Decrypt error', isDecrypted: false };
+                        displayMsg = { ...msg, content: 'Decrypt error', isDecrypted: false };
                     }
                 }
                 decryptedCache.push(displayMsg);
@@ -624,8 +652,10 @@
                 }
             } catch (e) {}
             const wasAtBottom = isUserAtBottom(container, 30);
-            if (wasAtBottom || forceScroll) {
-                container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+            if (forceScroll) {
+                scrollToBottomReliable(container, 'auto');
+            } else if (wasAtBottom) {
+                scrollToBottom(container, 'auto');
             } else {
                 showNewMessagesBadge();
             }
@@ -666,7 +696,7 @@
             const rawMessages = Array.isArray(data.messages) ? data.messages : [];
             if (rawMessages.length === 0) {
                 if (!isNewMessage && cached.length === 0) {
-                    container.innerHTML = `<div class="empty-state animate-fade"><div class="icon">👋</div><p>${t('no_messages_yet')}</p><p class="text-muted" style="font-size:12px">${t('start_conversation')}</p></div>`;
+                    container.innerHTML = `<div class="empty-state animate-fade"><div class="icon"></div><p>${t('no_messages_yet')}</p><p class="text-muted" style="font-size:12px">${t('start_conversation')}</p></div>`;
                     _enableChatControls();
                 }
                 container.classList.remove('loading');
@@ -680,7 +710,7 @@
                     const decrypted = await window.processMessageDecryption(msg);
                     newMessages.push(decrypted);
                 } catch(e) {
-                    newMessages.push({ ...msg, content: '🔒 Decrypt error', image: null });
+                    newMessages.push({ ...msg, content: 'Decrypt error', image: null });
                 }
             }
             window.addMessagesToCache(chatWithAddress, newMessages, 'end');
@@ -695,8 +725,10 @@
                 }
                 const wasAtBottom = isUserAtBottom(container, 30);
                 const isFirstOpen = !isNewMessage && cached.length === 0;
-                if (wasAtBottom || isFirstOpen || forceScroll) {
-                    container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+                if (forceScroll || isFirstOpen) {
+                    scrollToBottomReliable(container, 'auto');
+                } else if (wasAtBottom) {
+                    scrollToBottom(container, uniqueNew.length ? 'smooth' : 'auto');
                 } else if (uniqueNew.length && !isNewMessage) {
                     showNewMessagesBadge();
                 }
@@ -832,7 +864,7 @@
             adjustMessagesPadding();
 
             if (wasAtBottom) {
-                setTimeout(() => container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' }), 50);
+                setTimeout(() => scrollToBottom(container, 'smooth'), 50);
             } else {
                 showNewMessagesBadge();
             }

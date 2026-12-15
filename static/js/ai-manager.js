@@ -58,7 +58,7 @@
                 <div class="avatar">${initials}</div>
                 <div class="info">
                     <div class="name truncate">${Utils.escapeHtml(session.name)}</div>
-                    <div class="meta"><span class="status"></span><span class="truncate">🤖 AI session</span></div>
+                    <div class="meta"><span class="status"></span><span class="truncate">AI session</span></div>
                 </div>
             `;
             item.onclick = ((addr) => () => window.selectConversation(addr, session.name, false))(session.id);
@@ -92,10 +92,12 @@ window.selectConversation = function(address, name, isGroup) {
         const mainInputArea = document.querySelector('.chat-panel .input-area:not(#aiChatContainer .input-area)');
         const mainChatHeader = document.querySelector('.chat-panel .chat-panel-header:not(#aiChatContainer .chat-panel-header)');
         const aiContainer = document.getElementById('aiChatContainer');
+        const pinnedBar = document.getElementById('pinnedMessagesBar');
 
         if (mainContainer) mainContainer.style.display = 'none';
         if (mainInputArea) mainInputArea.style.display = 'none';
         if (mainChatHeader) mainChatHeader.style.display = 'none';
+        if (pinnedBar) pinnedBar.style.display = 'none';
         if (aiContainer) {
             aiContainer.classList.remove('hidden');
             if (typeof window._initAiChatSession === 'function') {
@@ -104,7 +106,7 @@ window.selectConversation = function(address, name, isGroup) {
         }
         const displayName = name || (address.slice(3, 8) + '…');
         const nameEl = document.getElementById('currentChatName');
-        if (nameEl) nameEl.textContent = '🤖 ' + displayName;
+        if (nameEl) nameEl.textContent = displayName;
         const subtitleEl = document.getElementById('chatSubtitle');
         if (subtitleEl) subtitleEl.textContent = 'AI Assistant';
 
@@ -127,6 +129,20 @@ window.selectConversation = function(address, name, isGroup) {
         return;
     }
     // Не AI – вызываем оригинал
+    // Не AI — восстанавливаем основной UI и вызываем оригинал
+    const mainContainer = document.getElementById('messagesContainer');
+    const mainInputArea = document.querySelector('.chat-panel .input-area:not(#aiChatContainer .input-area)');
+    const mainChatHeader = document.querySelector('.chat-panel .chat-panel-header:not(#aiChatContainer .chat-panel-header)');
+    const aiContainer = document.getElementById('aiChatContainer');
+    const pinnedBar = document.getElementById('pinnedMessagesBar');
+    if (aiContainer) aiContainer.classList.add('hidden');
+    if (mainContainer) mainContainer.style.display = '';
+    if (mainInputArea) mainInputArea.style.display = '';
+    if (mainChatHeader) mainChatHeader.style.display = '';
+    if (pinnedBar) pinnedBar.style.display = '';
+    // Панель AI больше не активна: при следующем входе в ту же сессию UI
+    // должен пересобраться заново (история, модели, слушатели).
+    _aiChatActive = false;
     if (_origSelectConversation) _origSelectConversation(address, name, isGroup);
 };
 
@@ -143,6 +159,33 @@ window.selectConversation = function(address, name, isGroup) {
     let _currentImagePreviewUrl = null;
     let _reasoningEnabled = false;
     let _internetEnabled = false;
+
+    // --- Новые элементы (Phase3-стиль) ---
+    let _aiCmdPop = null;
+    let _aiModelSelect = null;
+    let _aiModelsReload = null;
+    let _aiMetricsEl = null;
+    let _aiMetricSpeed = null;
+    let _aiMetricTokens = null;
+    let _aiMetricTime = null;
+    let _aiVoiceBtn = null;
+    let _aiVoiceMeter = null;
+    let _aiVoiceState = null;
+    let _aiCounter = null;
+
+    // --- Метрики генерации ---
+    let _aiMetrics = { active: false, t0: 0, elapsed: 0, chars: 0, timer: null };
+
+    // --- Команды AI ---
+    const AI_COMMANDS = [
+      { name: 'search', arg: 'запрос', hint: 'поиск в интернете и ответ по источникам' },
+      { name: 'fetch', arg: 'адрес', hint: 'прочитать страницу и ответить по ней' },
+      { name: 'memory', arg: 'запрос', hint: 'найти в памяти факты и фрагменты' },
+      { name: 'remember', arg: 'текст', hint: 'сохранить в память' },
+      { name: 'new', hint: 'новый чат', local: true },
+    ];
+    let _cmdOpen = false;
+    let _cmdIndex = 0;
     let _aiMessagesContainer = null;
     let _aiMessageInput = null;
     let _aiSendBtn = null;
@@ -305,7 +348,7 @@ document.addEventListener('visibilitychange', () => {
                 const partial = JSON.parse(raw);
                 if (partial.text && partial.text.trim()) {
                     _displayAiMessage(
-                        partial.text + '\n\n_⏸ Ответ оборван (страница была перезагружена)_',
+                        partial.text + '\n\n_Ответ оборван (страница была перезагружена)_',
                         false, null, true
                     );
                 }
@@ -383,7 +426,7 @@ function _clearAiHistory() {
                         if (mainContainer) {
                             mainContainer.innerHTML = `
                                 <div class="empty-state">
-                                    <div class="icon">👋</div>
+                                    <div class="icon"></div>
                                     <p data-i18n="select_conversation">Select a conversation to start chatting</p>
                                 </div>
                             `;
@@ -426,6 +469,7 @@ function _clearAiHistory() {
                   .replace(/['"]/g, m => ({ "'": '&#39;', '"': '&quot;' }[m]));
     }
     function _showToast(message, type = 'info') {
+        if (typeof window.p3Toast === 'function') { window.p3Toast(message, type); return; }
         if (window.NotificationManager?.showToast) window.NotificationManager.showToast(message, type);
         else console.log(`[${type}] ${message}`);
     }
@@ -465,7 +509,7 @@ function _clearAiHistory() {
         block.dataset.live = 'true';
         block.innerHTML = `
             <details open>
-                <summary>💭 Reasoning <span style="opacity:.55;font-weight:400;">(думает…)</span></summary>
+                <summary>Reasoning <span style="opacity:.55;font-weight:400;">(думает…)</span></summary>
                 <div class="reasoning-content"></div>
             </details>`;
         if (markdownBody) content.insertBefore(block, markdownBody);
@@ -493,7 +537,7 @@ function _clearAiHistory() {
         if (!block) return;
         block.removeAttribute('data-live');
         const summary = block.querySelector('summary');
-        if (summary) summary.textContent = '💭 Reasoning';
+        if (summary) summary.textContent = 'Reasoning';
         // Авто-сворачиваем, когда ответ уже пошёл — блок остаётся доступен
         // кликом, но не отвлекает от чтения ответа.
         const details = block.querySelector('details');
@@ -505,7 +549,7 @@ function _clearAiHistory() {
         container.querySelectorAll('pre').forEach(pre => {
             if (pre.querySelector('.copy-code-btn')) return;
             const btn = document.createElement('button');
-            btn.textContent = '📋 Copy';
+            btn.textContent = 'Copy';
             btn.className = 'copy-code-btn';
             btn.style.cssText = 'position:absolute;top:8px;right:8px;background:#3c3c3c;border:none;color:#ccc;border-radius:4px;padding:4px 8px;cursor:pointer;font-size:12px;z-index:1;';
             btn.onclick = (e) => {
@@ -513,8 +557,8 @@ function _clearAiHistory() {
                 const code = pre.querySelector('code');
                 if (!code) return;
                 navigator.clipboard.writeText(code.innerText).then(() => {
-                    btn.textContent = '✅ Copied!';
-                    setTimeout(() => btn.textContent = '📋 Copy', 2000);
+                    btn.textContent = 'Copied!';
+                    setTimeout(() => btn.textContent = 'Copy', 2000);
                 });
             };
             pre.style.position = 'relative';
@@ -546,7 +590,7 @@ function _clearAiHistory() {
                 window.openImageModal(imgClone.src);
             });
             const downloadBtn = document.createElement('button');
-            downloadBtn.textContent = '💾 Скачать';
+            downloadBtn.textContent = 'Скачать';
             downloadBtn.className = 'download-image-btn';
             downloadBtn.style.cssText = 'display:block; margin-top:4px; background:var(--accent-soft); border:none; border-radius:6px; padding:2px 8px; font-size:11px; cursor:pointer; color:var(--accent); width:100%; text-align:center;';
             downloadBtn.onclick = (e) => {
@@ -616,7 +660,7 @@ function _clearAiHistory() {
                     reasoningHtml = `
                         <div class="reasoning-block">
                             <details>
-                                <summary>💭 Reasoning</summary>
+                                <summary>Reasoning</summary>
                                 <div class="reasoning-content">${marked.parse(reasoningContent)}</div>
                             </details>
                         </div>
@@ -637,7 +681,7 @@ function _clearAiHistory() {
                         reasoningHtml = `
                             <div class="reasoning-block">
                                 <details>
-                                    <summary>💭 Reasoning</summary>
+                                    <summary>Reasoning</summary>
                                     <div class="reasoning-content">${marked.parse(reasoningContent)}</div>
                                 </details>
                             </div>
@@ -647,7 +691,7 @@ function _clearAiHistory() {
                         reasoningHtml = `
                             <div class="reasoning-block">
                                 <details>
-                                    <summary>💭 Reasoning</summary>
+                                    <summary>Reasoning</summary>
                                     <div class="reasoning-content">${marked.parse(text)}</div>
                                 </details>
                             </div>
@@ -659,7 +703,7 @@ function _clearAiHistory() {
                     reasoningHtml = `
                         <div class="reasoning-block">
                             <details>
-                                <summary>💭 Reasoning</summary>
+                                <summary>Reasoning</summary>
                                 <div class="reasoning-content">${marked.parse(text)}</div>
                             </details>
                         </div>
@@ -675,7 +719,7 @@ function _clearAiHistory() {
                     reasoningHtml = `
                         <div class="reasoning-block">
                             <details>
-                                <summary>💭 Reasoning</summary>
+                                <summary>Reasoning</summary>
                                 <div class="reasoning-content">${marked.parse(reasoningContent)}</div>
                             </details>
                         </div>
@@ -702,12 +746,12 @@ function _clearAiHistory() {
     }
     function _displayWelcome() {
         _displayAiMessage(
-            'Привет! Я AI-ассистент с **автоматической загрузкой нескольких страниц из интернета**.\n\n' +
-            '- 🌐 Кнопка "Интернет" включает поиск и чтение целых страниц (до 3 результатов)\n' +
-            '- 🧠 Режим рассуждений показывает ход мыслей\n' +
-            '- 🔗 Вставь ссылку — я прочитаю содержимое\n' +
-            '- 📎 Прикрепи изображение для анализа\n' +
-            '- 🎨 Генерация изображений — кнопка рядом с полем ввода',
+            'Привет! Я AI-ассистент. Могу ответить на вопрос, помочь с кодом или разобрать документ.\n\n' +
+            '- **Интернет** — включает поиск и чтение страниц (только когда вы сами нажали кнопку)\n' +
+            '- **Рассуждения** — показывает ход мыслей\n' +
+            '- Вставьте ссылку — я прочитаю страницу\n' +
+            '- Прикрепите изображение для анализа\n' +
+            '- Генерация изображений — кнопка рядом с полем ввода',
             false, null, false
         );
     }
@@ -738,13 +782,13 @@ function _clearAiHistory() {
             indicator.className = 'message received typing-indicator-message';
             if (statusText) {
                 indicator.innerHTML = `
-                    <div class="avatar">🤖</div>
+                    <div class="avatar">AI</div>
                     <div class="content">
                         <div style="color:var(--text-secondary);font-size:13px;padding:8px 0;">${_escapeHtml(statusText)}</div>
                     </div>`;
             } else {
                 indicator.innerHTML = `
-                    <div class="avatar">🤖</div>
+                    <div class="avatar">AI</div>
                     <div class="typing-indicator"><span></span><span></span><span></span></div>`;
             }
             _aiMessagesContainer.appendChild(indicator);
@@ -770,7 +814,7 @@ function _clearAiHistory() {
             .filter(r => r.url)
             .map(r => `<a href="${_escapeHtml(r.url)}" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none;display:block;margin:2px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${_escapeHtml(r.title || r.url)}">${_escapeHtml((r.title || r.url).slice(0, 80))}</a>`)
             .join('');
-        sourcesDiv.innerHTML = `<span style="opacity:.7;">🔍 Источники:</span><div style="margin-top:4px;">${links || '<span style="opacity:.6;">нет прямых ссылок</span>'}</div>`;
+        sourcesDiv.innerHTML = `<span style="opacity:.7;">Источники:</span><div style="margin-top:4px;">${links || '<span style="opacity:.6;">нет прямых ссылок</span>'}</div>`;
         if (_aiMessagesContainer) {
             _aiMessagesContainer.appendChild(sourcesDiv);
             _aiMessagesContainer.scrollTop = _aiMessagesContainer.scrollHeight;
@@ -778,7 +822,7 @@ function _clearAiHistory() {
     }
     function _displayResearchResult(data) {
         const confidencePercent = (data.confidence * 100).toFixed(0);
-        let header = `🔬 **Исследование** | Уверенность: ${confidencePercent}%`;
+        let header = `**Исследование** | Уверенность: ${confidencePercent}%`;
         let hypoList = Array.isArray(data.hypotheses)
             ? data.hypotheses.map(h => `- ${h}`).join('\n')
             : '*(гипотезы не сгенерированы)*';
@@ -792,7 +836,7 @@ function _clearAiHistory() {
         _displayAiMessage(full, false, null, true);
     }
     async function _sendResearchQuery(messageText) {
-        _showAiTypingIndicator(true, '🔬 Формулирую гипотезы и проверяю факты...');
+        _showAiTypingIndicator(true, 'Формулирую гипотезы и проверяю факты...');
         try {
             const response = await fetch('/ai/research', {
                 method: 'POST',
@@ -809,7 +853,7 @@ function _clearAiHistory() {
         } catch (err) {
             console.error('Research error:', err);
             _showAiTypingIndicator(false);
-            _displayAiMessage(`❌ Ошибка исследования: ${err.message}`, false, null, true);
+            _displayAiMessage(`Ошибка исследования: ${err.message}`, false, null, true);
         }
     }
     // ─── показ сгенерированного изображения с защитой от дублей ───
@@ -827,7 +871,7 @@ function _clearAiHistory() {
         const hist = _getStoredHistory(_currentAiSessionId);
         if (hist.some(m => m.role === 'assistant' && (m.text || '').includes(imageUrl))) return;
         const imageMarkdown = `![generated](${imageUrl})`;
-        const messageTextWithImage = `🎨 *Сгенерировано изображение:*\n\n${imageMarkdown}`;
+        const messageTextWithImage = `Сгенерировано изображение:\n\n${imageMarkdown}`;
         _displayAiMessage(messageTextWithImage, false, null, true); // сохраняет в историю сама
     }
 
@@ -846,7 +890,7 @@ function _clearAiHistory() {
     }
     if (isUser) {
         msgDiv.innerHTML = `
-            <div class="avatar">👤</div>
+            <div class="avatar"></div>
             <div class="content">
                 ${imageHtml}
                 <div class="markdown-body">${_escapeHtml(text)}</div>
@@ -855,7 +899,7 @@ function _clearAiHistory() {
     } else {
         const html = _renderMarkdown(text);
         msgDiv.innerHTML = `
-            <div class="avatar">🤖</div>
+            <div class="avatar">AI</div>
             <div class="content">
                 ${imageHtml}
                 <div class="markdown-body">${html}</div>
@@ -1023,7 +1067,7 @@ function _clearAiHistory() {
                                 _handleImageUrlEvent(data.image_url);
                                 firstTokenReceived = true;
                             } else if (data.error) {
-                                markdownBody.textContent = '❌ ' + data.error;
+                                markdownBody.textContent = data.error;
                                 firstTokenReceived = true;
                                 streamFinished = true;
                                 break;
@@ -1150,9 +1194,9 @@ async function _sendToAi(messageText, imageFile) {
         }
     }
 
-    // Исследовательский режим
-    const researchKeywords = ['правда ли', 'докажи', 'опровергни', 'исследуй', 'действительно ли', 'проведи исследование'];
-    const isResearch = researchKeywords.some(kw => messageText.toLowerCase().includes(kw));
+    // Исследовательский режим отключён по умолчанию (как в Phase3: обычный чат).
+    // Явное исследование доступно через кнопку/команду, но не перехватывает обычные сообщения.
+    const isResearch = false;
 
     if (isResearch && !imageFile) {
         _aiMessageInput.disabled = true;
@@ -1196,6 +1240,9 @@ async function _sendToAi(messageText, imageFile) {
     _currentStreamingText = '';
     _isSending = true;
 
+    // Запуск метрик
+    _aiStartMetrics();
+
     if (_aiSendBtn) _aiSendBtn.style.display = 'none';
     if (_aiStopBtn) _aiStopBtn.style.display = 'inline-flex';
 
@@ -1213,14 +1260,14 @@ async function _sendToAi(messageText, imageFile) {
         imageBase64 = parts[1];
         const mimeMatch = parts[0].match(/^data:(image\/[a-zA-Z]+);?/);
         imageMime = mimeMatch ? mimeMatch[1] : 'image/jpeg';
-        _displayAiMessage(messageText || '📷 Изображение', true, compressedDataUrl, true);
+        _displayAiMessage(messageText || 'Изображение', true, compressedDataUrl, true);
     } else {
         _displayAiMessage(messageText, true, null, true);
     }
 
     const useWebSearch = _internetEnabled && !urlToFetch;
     const isSearching = useWebSearch || !!urlToFetch;
-    _showAiTypingIndicator(true, isSearching ? (urlToFetch ? `🔗 Загружаю ${urlToFetch.slice(0, 50)}…` : '🔍 Ищу в интернете и загружаю страницы…') : '');
+    _showAiTypingIndicator(true, isSearching ? (urlToFetch ? `Загружаю ${urlToFetch.slice(0, 50)}…` : 'Ищу в интернете и загружаю страницы…') : '');
 
     _currentAbortController = new AbortController();
     const signal = _currentAbortController.signal;
@@ -1237,6 +1284,8 @@ async function _sendToAi(messageText, imageFile) {
                 reasoning: _reasoningEnabled,
                 web_search: useWebSearch,
                 url_to_fetch: urlToFetch,
+                model: (document.getElementById('aiModelSelect')?.value || localStorage.getItem('ai_model') || '').trim() || null,
+                persona: (function(){ try { return (JSON.parse(localStorage.getItem('bw_settings_v1')||'{}').aiPersona)||''; } catch { return ''; } })(),
             }),
             signal: signal
         });
@@ -1270,19 +1319,19 @@ async function _sendToAi(messageText, imageFile) {
                 try {
                     const data = JSON.parse(dataStr);
                     if (data.status === 'searching') {
-                        _showAiTypingIndicator(true, `🔍 Ищу: ${data.query || '…'}`);
+                        _showAiTypingIndicator(true, `Ищу: ${data.query || '…'}`);
                         continue;
                     }
                     if (data.status === 'search_done') {
-                        _showAiTypingIndicator(true, '📄 Загружаю содержимое страниц…');
+                        _showAiTypingIndicator(true, 'Загружаю содержимое страниц…');
                         continue;
                     }
                     if (data.status === 'search_error') {
-                        _showAiTypingIndicator(true, '⚠️ Поиск не удался, отвечаю из памяти…');
+                        _showAiTypingIndicator(true, 'Поиск не удался, отвечаю из памяти…');
                         continue;
                     }
                     if (data.status === 'fetching_pages') {
-                        _showAiTypingIndicator(true, `📖 Читаю ${data.count || 'несколько'} страниц…`);
+                        _showAiTypingIndicator(true, `Читаю ${data.count || 'несколько'} страниц…`);
                         continue;
                     }
                     if (data.reasoning_token) {
@@ -1308,6 +1357,7 @@ async function _sendToAi(messageText, imageFile) {
                             }
                         }
                         _currentStreamingText += data.token;
+                        _aiAddMetricsText(data.token);
 
                         if (!_partialSaveTimer) {
                             _partialSaveTimer = setTimeout(() => {
@@ -1339,7 +1389,7 @@ async function _sendToAi(messageText, imageFile) {
                         continue;
                     }
                     else if (data.error) {
-                        markdownBody.textContent = '❌ ' + data.error;
+                        markdownBody.textContent = data.error;
                         firstTokenReceived = true;
                         streamFinished = true;
                         break;
@@ -1357,7 +1407,7 @@ async function _sendToAi(messageText, imageFile) {
 
         if (!firstTokenReceived) {
             _showAiTypingIndicator(false);
-            if (markdownBody) markdownBody.textContent = '🤖 Нет ответа от модели.';
+            if (markdownBody) markdownBody.textContent = 'Нет ответа от модели.';
         } else if (_currentStreamingText) {
             const finalHtml = _renderMarkdown(_currentStreamingText);
             markdownBody.innerHTML = finalHtml;
@@ -1388,9 +1438,9 @@ async function _sendToAi(messageText, imageFile) {
             _showAiTypingIndicator(false);
             if (_currentStreamingMessage?.parentNode) {
                 const errDiv = _currentStreamingMessage.querySelector('.content .markdown-body');
-                if (errDiv) errDiv.textContent = '⏹ Ответ прерван пользователем.';
+                if (errDiv) errDiv.textContent = 'Ответ прерван пользователем.';
             } else {
-                _displayAiMessage('⏹ Ответ прерван.', false, null, true);
+                _displayAiMessage('Ответ прерван.', false, null, true);
             }
             _showToast('Генерация остановлена', 'warning');
         } else {
@@ -1405,9 +1455,9 @@ async function _sendToAi(messageText, imageFile) {
                 _showAiTypingIndicator(false);
                 if (_currentStreamingMessage?.parentNode) {
                     const errDiv = _currentStreamingMessage.querySelector('.content .markdown-body');
-                    if (errDiv) errDiv.textContent = '❌ Ошибка связи с AI-сервером. Проверьте, запущен ли LM Studio.';
+                    if (errDiv) errDiv.textContent = 'Ошибка связи с AI-сервером. Проверьте настройку LM Studio / LLM в config и что сервер доступен.';
                 } else {
-                    _displayAiMessage('❌ Ошибка связи с AI-сервером.', false, null, true);
+                    _displayAiMessage('Ошибка связи с AI-сервером.', false, null, true);
                 }
             }
         }
@@ -1420,6 +1470,9 @@ async function _sendToAi(messageText, imageFile) {
             try { _currentStreamReader.releaseLock(); } catch(e) {}
             _currentStreamReader = null;
         }
+        // Остановка метрик
+        _aiStopMetrics();
+
         _currentStreamingMessage = null;
         _currentStreamingText = '';
         _isSending = false;
@@ -1467,8 +1520,7 @@ async function _sendToAi(messageText, imageFile) {
     previewContainer.innerHTML = `
         <img src="${blobUrl}" style="width: 40px; height: 40px; object-fit: cover; border-radius: 6px;">
         <span style="font-size: 13px; color: var(--text-secondary); flex: 1;">${_escapeHtml(file.name)}</span>
-        <button type="button" id="clearAiImage" class="btn btn-icon" style="font-size: 16px; padding: 4px;">✕</button>
-    `;
+        <button type="button" id="clearAiImage" class="btn btn-icon" style="font-size: 14px; padding: 4px;" aria-label="Close"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>    `;
     const form = document.querySelector('#aiChatContainer .input-area');
     if (form) {
         form.insertBefore(previewContainer, form.firstChild);
@@ -1490,6 +1542,10 @@ async function _sendToAi(messageText, imageFile) {
     // ✅ Добавлено: пересчёт отступа после добавления превью
     if (typeof window.adjustMessagesPadding === 'function') {
         window.adjustMessagesPadding();
+    }
+    if (_aiMessagesContainer) _aiMessagesContainer.scrollTop = _aiMessagesContainer.scrollHeight;
+    if (_aiMessageInput) {
+        setTimeout(() => { try { _aiMessageInput.focus(); } catch(e) {} }, 60);
     }
 }
     function _clearImagePreview() {
@@ -1536,9 +1592,249 @@ async function _sendToAi(messageText, imageFile) {
         _aiReasoningBtn.title = _reasoningEnabled ? 'Reasoning ON' : 'Reasoning OFF';
     }
 
-    // ─── настройка UI ───
+    async function _loadAiModels(force = false) {
+        const sel = document.getElementById('aiModelSelect') || _aiModelSelect;
+        if (!sel) return;
+        try {
+            const res = await fetch('/ai/models');
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const data = await res.json();
+            const models = Array.isArray(data.models) ? data.models : [];
+            const saved = localStorage.getItem('ai_model') || '';
+            const current = sel.value || saved;
+            const keep = new Set();
+            // rebuild options: default + models
+            sel.innerHTML = '';
+            const defOpt = document.createElement('option');
+            defOpt.value = '';
+            defOpt.textContent = data.default ? `По умолчанию (${data.default})` : 'По умолчанию';
+            sel.appendChild(defOpt);
+            for (const m of models) {
+                const id = (m.id || m.name || '').trim();
+                if (!id || keep.has(id)) continue;
+                keep.add(id);
+                const opt = document.createElement('option');
+                opt.value = id;
+                opt.textContent = m.name || id;
+                sel.appendChild(opt);
+            }
+            // restore selection
+            const want = current || '';
+            if (want && [...sel.options].some(o => o.value === want)) {
+                sel.value = want;
+            } else if (want && want !== '') {
+                const opt = document.createElement('option');
+                opt.value = want;
+                opt.textContent = want + ' (сохранённая)';
+                sel.appendChild(opt);
+                sel.value = want;
+            } else {
+                sel.value = '';
+            }
+            _updateAiStatusLabel(data);
+        } catch (e) {
+            console.warn('loadAiModels failed', e);
+            // keep existing options
+            _updateAiStatusLabel();
+        }
+    }
+
+    function _updateAiStatusLabel(status) {
+        const el = document.getElementById('aiStatusSubtitle');
+        if (!el) return;
+        const sel = document.getElementById('aiModelSelect') || _aiModelSelect;
+        const model = (sel && sel.value) ? sel.value : (status && status.default) || localStorage.getItem('ai_model') || '';
+        // Под именем ассистента показываем выбранную модель (как в Phase3),
+        // а если модель не известна — нейтральный статус.
+        el.textContent = model || 'Готов';
+        el.title = model || '';
+    }
+
+    async function _refreshAiStatus() {
+        try {
+            const res = await fetch('/ai/status');
+            if (!res.ok) return;
+            const data = await res.json();
+            _updateAiStatusLabel(data);
+        } catch (e) {
+            _updateAiStatusLabel();
+        }
+    }
+
+    // ========== Метрики ==========
+    function _aiStartMetrics(seedChars = 0) {
+        _aiMetrics.active = true;
+        _aiMetrics.t0 = performance.now();
+        _aiMetrics.elapsed = 0;
+        _aiMetrics.chars = Math.max(0, Number(seedChars) || 0);
+        if (_aiMetrics.timer) clearInterval(_aiMetrics.timer);
+        _aiMetrics.timer = setInterval(_aiRenderMetrics, 200);
+        _aiRenderMetrics();
+        if (_aiMetricsEl) _aiMetricsEl.classList.add('live');
+    }
+    function _aiAddMetricsText(text) {
+        if (_aiMetrics.active) _aiMetrics.chars += String(text || '').length;
+    }
+    function _aiStopMetrics() {
+        if (!_aiMetrics.active) return;
+        _aiMetrics.elapsed = (performance.now() - _aiMetrics.t0) / 1000;
+        _aiMetrics.active = false;
+        if (_aiMetrics.timer) { clearInterval(_aiMetrics.timer); _aiMetrics.timer = null; }
+        _aiRenderMetrics();
+        if (_aiMetricsEl) _aiMetricsEl.classList.remove('live');
+    }
+    function _aiRenderMetrics() {
+        if (!_aiMetricSpeed || !_aiMetricTokens || !_aiMetricTime) return;
+        const tokens = _aiMetrics.chars ? Math.max(1, Math.round(_aiMetrics.chars / 3.6)) : 0;
+        const secs = _aiMetrics.active
+            ? Math.max(0, (performance.now() - _aiMetrics.t0) / 1000)
+            : _aiMetrics.elapsed;
+        const speed = secs > 0.05 ? tokens / secs : 0;
+        _aiMetricSpeed.textContent = tokens ? speed.toFixed(1) : '—';
+        _aiMetricTokens.textContent = tokens ? String(tokens) : '—';
+        _aiMetricTime.textContent = secs ? secs.toFixed(1) : '—';
+    }
+
+    // ========== Командная палитра ==========
+    function _aiRenderCmdPop() {
+        if (!_aiCmdPop) return;
+        _aiCmdPop.innerHTML = '';
+        for (const c of AI_COMMANDS) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'cmd-item' + (_cmdIndex === AI_COMMANDS.indexOf(c) ? ' active' : '');
+            b.appendChild(document.createElement('span')).className = 'cmd-name';
+            b.querySelector('.cmd-name').textContent = '/' + c.name + (c.arg ? ' ' + c.arg : '');
+            const hint = document.createElement('span');
+            hint.className = 'cmd-hint';
+            hint.textContent = c.hint;
+            b.appendChild(hint);
+            const key = document.createElement('span');
+            key.className = 'cmd-key';
+            key.textContent = c.local ? 'локально' : 'сервер';
+            b.appendChild(key);
+            b.onclick = () => {
+                _aiCmdPop.hidden = true;
+                _cmdOpen = false;
+                const val = '/' + c.name + (c.arg ? ' ' + c.arg : '');
+                _aiMessageInput.focus();
+                _aiMessageInput.value = val;
+                _aiMessageInput.setSelectionRange(val.length, val.length);
+            };
+            _aiCmdPop.appendChild(b);
+        }
+    }
+    function _aiOpenCmdPop() {
+        if (!_aiCmdPop) return;
+        _cmdOpen = true;
+        _cmdIndex = 0;
+        _aiCmdPop.hidden = false;
+        _aiRenderCmdPop();
+        // Панель команд отображается в потоке (над инпутом) — inline-позиционирование не нужно
+        _aiCmdPop.style.top = '';
+        _aiCmdPop.style.left = '';
+        _aiCmdPop.style.minWidth = '';
+        _aiCmdPop.style.position = '';
+    }
+    function _aiCloseCmdPop() {
+        _cmdOpen = false;
+        if (_aiCmdPop) _aiCmdPop.hidden = true;
+    }
+    function _aiHandleCmdInput(text) {
+        if (!text.startsWith('/')) return null;
+        const parts = text.slice(1).trim().split(/\s+/);
+        const cmd = parts[0].toLowerCase();
+        const arg = parts.slice(1).join(' ');
+        const c = AI_COMMANDS.find(c => c.name === cmd);
+        if (!c) return null;
+        return { cmd, arg, local: !!c.local };
+    }
+
+    // ========== Голосовой режим ==========
+    let _aiVoiceActive = false;
+    let _aiVoiceRec = null;
+    let _aiMediaRecorder = null;
+    let _aiVoiceChunks = [];
+
+    function _aiSetVoiceActive(active) {
+        _aiVoiceActive = active;
+        if (_aiVoiceBtn) {
+            _aiVoiceBtn.setAttribute('aria-pressed', String(active));
+            _aiVoiceBtn.classList.toggle('active', active);
+        }
+        if (_aiVoiceMeter) _aiVoiceMeter.hidden = !active;
+        if (_aiVoiceState) {
+            _aiVoiceState.hidden = !active;
+            _aiVoiceState.textContent = active ? 'Слушаю…' : '';
+        }
+        if (_aiSendBtn) _aiSendBtn.disabled = active;
+        if (_aiAttachBtn) _aiAttachBtn.disabled = active;
+    }
+
+    async function _aiToggleVoice() {
+        if (_aiVoiceActive) { _aiStopVoice(); return; }
+        // 브라узерная распознавание речи
+        if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
+            p3Toast('Голосовой ввод не поддерживается браузером', 'warning');
+            return;
+        }
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        _aiVoiceRec = new SpeechRecognition();
+        _aiVoiceRec.lang = 'ru-RU';
+        _aiVoiceRec.continuous = true;
+        _aiVoiceRec.interimResults = true;
+        _aiVoiceRec.onstart = () => _aiSetVoiceActive(true);
+        _aiVoiceRec.onend = () => { if (_aiVoiceActive) _aiSetVoiceActive(false); };
+        _aiVoiceRec.onresult = (e) => {
+            let final = '', interim = '';
+            for (let i = e.resultIndex; i < e.results.length; i++) {
+                const r = e.results[i];
+                if (r.isFinal) final += r[0].transcript + ' ';
+                else interim += r[0].transcript;
+            }
+            if (final) {
+                _aiMessageInput.value = (_aiMessageInput.value + ' ' + final).trim();
+                _aiVoiceRec.stop();
+            } else if (interim) {
+                // подсказка промежуточного результата можно показывать в voice-state
+                if (_aiVoiceState) _aiVoiceState.textContent = interim;
+            }
+        };
+        _aiVoiceRec.onerror = (err) => {
+            console.error('Voice error:', err);
+            _aiSetVoiceActive(false);
+            p3Toast('Ошибка голосового ввода: ' + (err.error || 'unknown'), 'error');
+        };
+        try { _aiVoiceRec.start(); } catch (err) {
+            p3Toast('Не удалось запустить микрофон', 'error');
+        }
+    }
+
+    function _aiStopVoice() {
+        if (_aiVoiceRec) { try { _aiVoiceRec.stop(); } catch {}; _aiVoiceRec = null; }
+        _aiSetVoiceActive(false);
+    }
+
+    // ========== Настройка UI ==========
     function _setupAiUI() {
         if (!_aiSendBtn) return;
+
+        // Кэшируем новые элементы
+        _aiCmdPop = document.getElementById('aiCmdPop');
+        _aiModelSelect = document.getElementById('aiModelSelect');
+        _aiModelsReload = document.getElementById('aiModelsReload');
+        _aiMetricsEl = document.getElementById('aiMetrics');
+        _aiMetricSpeed = document.getElementById('aiMetricSpeed');
+        _aiMetricTokens = document.getElementById('aiMetricTokens');
+        _aiMetricTime = document.getElementById('aiMetricTime');
+        _aiVoiceBtn = document.getElementById('aiVoiceBtn');
+        _aiVoiceMeter = document.getElementById('aiVoiceMeter');
+        _aiVoiceState = document.getElementById('aiVoiceState');
+        _aiCounter = document.getElementById('aiCounter');
+
+        // Загружаем настройки из shared-ui / localStorage
+        const savedModel = localStorage.getItem('ai_model');
+        if (_aiModelSelect && savedModel) _aiModelSelect.value = savedModel;
 
         if (_aiNewChatBtn) {
             _aiNewChatBtn.onclick = () => {
@@ -1558,12 +1854,32 @@ async function _sendToAi(messageText, imageFile) {
             _aiStopBtn.style.display = 'none';
         }
 
+        // Кнопка настроек
+        const aiSettingsBtn = document.getElementById('aiSettingsBtn');
+        if (aiSettingsBtn) {
+            aiSettingsBtn.onclick = () => {
+                if (typeof window.SharedUI !== 'undefined' && window.SharedUI.openSettings) {
+                    window.SharedUI.openSettings();
+                }
+            };
+        }
+
         _aiSendBtn.onclick = async () => {
             const text = _aiMessageInput ? _aiMessageInput.value.trim() : '';
             const image = _pendingImageFile;
             if (!text && !image) {
-                _showToast('Введите сообщение или прикрепите изображение', 'warning');
+                p3Toast('Введите сообщение или прикрепите изображение', 'warning');
                 return;
+            }
+            // Команды
+            const parsed = _aiHandleCmdInput(text);
+            if (parsed) {
+                _aiCloseCmdPop();
+                if (parsed.local) {
+                    _aiRunLocalCommand(parsed.cmd, parsed.arg);
+                    return;
+                }
+                // Серверные команды обрабатываются через /ai/chat (web_search/fetch/memory/remember)
             }
             _aiMessageInput.disabled = true;
             _aiSendBtn.disabled = true;
@@ -1572,6 +1888,7 @@ async function _sendToAi(messageText, imageFile) {
             if (_aiInternetBtn) _aiInternetBtn.disabled = true;
             if (_aiReasoningBtn) _aiReasoningBtn.disabled = true;
             if (_aiClearHistoryBtn) _aiClearHistoryBtn.disabled = true;
+            if (_aiVoiceBtn) _aiVoiceBtn.disabled = true;
 
             const originalText = text;
             const imageToSend = image;
@@ -1587,6 +1904,7 @@ async function _sendToAi(messageText, imageFile) {
                 if (_aiInternetBtn) _aiInternetBtn.disabled = false;
                 if (_aiReasoningBtn) _aiReasoningBtn.disabled = false;
                 if (_aiClearHistoryBtn) _aiClearHistoryBtn.disabled = false;
+                if (_aiVoiceBtn) _aiVoiceBtn.disabled = false;
                 _aiMessageInput.focus();
             }
         };
@@ -1596,7 +1914,28 @@ async function _sendToAi(messageText, imageFile) {
                 if (e.key === 'Enter' && !e.shiftKey) {
                     e.preventDefault();
                     _aiSendBtn?.click();
+                    return;
                 }
+                if (_cmdOpen && (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Escape')) {
+                    e.preventDefault();
+                    if (e.key === 'Escape') { _aiCloseCmdPop(); return; }
+                    const items = _aiCmdPop ? _aiCmdPop.querySelectorAll('.cmd-item') : [];
+                    if (!items.length) return;
+                    if (e.key === 'ArrowDown') { _cmdIndex = (_cmdIndex + 1) % items.length; }
+                    else { _cmdIndex = (_cmdIndex - 1 + items.length) % items.length; }
+                    _aiRenderCmdPop();
+                }
+            };
+            // Командная палитра по вводу '/'
+            _aiMessageInput.oninput = (e) => {
+                const val = _aiMessageInput.value;
+                if (val.startsWith('/') && !val.includes(' ') && !_cmdOpen) { _aiOpenCmdPop(); }
+                else if ((!val.startsWith('/') || val.includes(' ')) && _cmdOpen) { _aiCloseCmdPop(); }
+                // счётчик символов
+                if (_aiCounter) _aiCounter.textContent = val.length + ' симв.';
+                // авто-рост
+                _aiMessageInput.style.height = 'auto';
+                _aiMessageInput.style.height = Math.min(_aiMessageInput.scrollHeight, 180) + 'px';
             };
         }
 
@@ -1608,9 +1947,24 @@ async function _sendToAi(messageText, imageFile) {
                     _pendingImageFile = file;
                     _showImagePreview(file);
                 } else {
-                    _showToast('Пожалуйста, выберите изображение', 'warning');
+                    p3Toast('Пожалуйста, выберите изображение', 'warning');
                 }
                 _aiImageInput.value = '';
+            };
+        }
+
+        // Селектор модели
+        if (_aiModelSelect) {
+            _aiModelSelect.onchange = () => {
+                localStorage.setItem('ai_model', _aiModelSelect.value);
+                _updateAiStatusLabel();
+                p3Toast('Модель: ' + (_aiModelSelect.value || 'по умолчанию'), 'info', 1500);
+            };
+        }
+        if (_aiModelsReload) {
+            _aiModelsReload.onclick = async () => {
+                await _loadAiModels(true);
+                p3Toast('Список моделей обновлён', 'info', 1500);
             };
         }
 
@@ -1621,7 +1975,7 @@ async function _sendToAi(messageText, imageFile) {
                 _reasoningEnabled = !_reasoningEnabled;
                 _updateReasoningBtnStyle();
                 localStorage.setItem('ai_reasoning_mode', _reasoningEnabled);
-                _showToast(`Режим рассуждений ${_reasoningEnabled ? 'включён 🧠' : 'выключен'}`, 'info');
+                p3Toast(`Режим рассуждений ${_reasoningEnabled ? 'включён' : 'выключен'}`, 'info');
             };
         }
 
@@ -1632,19 +1986,29 @@ async function _sendToAi(messageText, imageFile) {
                 _internetEnabled = !_internetEnabled;
                 localStorage.setItem('ai_internet', _internetEnabled);
                 _updateInternetBtnStyle();
-                _showToast(`Интернет-поиск ${_internetEnabled ? 'включён 🌐 (буду загружать страницы)' : 'выключен'}`, 'info');
+                p3Toast(`Интернет-поиск ${_internetEnabled ? 'включён (буду загружать страницы)' : 'выключен'}`, 'info');
             };
         }
 
         if (_aiClearHistoryBtn) _aiClearHistoryBtn.onclick = _clearAiHistory;
 
+        // Голосовой режим
+        if (_aiVoiceBtn) {
+            _aiVoiceBtn.onclick = _aiToggleVoice;
+        }
+
         if (_closeAiChatBtn) {
             _closeAiChatBtn.onclick = () => {
+                _aiChatActive = false;
                 const firstConv = document.querySelector('.conversation-item:not([data-address^="ai_"])');
-                if (firstConv?.dataset.address) {
+                if (firstConv && firstConv.dataset.address) {
                     window.selectConversation(firstConv.dataset.address, '', firstConv.dataset.isGroup === '1');
                 } else {
                     window.selectConversation('', '', false);
+                    // на мобильном без обычных чатов возвращаемся к списку бесед
+                    if (window.innerWidth < 768 && typeof window.showConversationsList === 'function') {
+                        window.showConversationsList();
+                    }
                 }
             };
         }
@@ -1654,11 +2018,11 @@ async function _sendToAi(messageText, imageFile) {
             _aiImageGenBtn.onclick = async () => {
                 const rawPrompt = _aiMessageInput.value.trim();
                 if (!rawPrompt) {
-                    _showToast('Enter a prompt first', 'warning');
+                    p3Toast('Введите промпт сначала', 'warning');
                     return;
                 }
                 if (_isSending) {
-                    _showToast('Please wait, current request in progress', 'warning');
+                    p3Toast('Подождите, текущий запрос обрабатывается', 'warning');
                     return;
                 }
                 _isSending = true;
@@ -1671,11 +2035,10 @@ async function _sendToAi(messageText, imageFile) {
                 if (_aiReasoningBtn) _aiReasoningBtn.disabled = true;
                 if (_aiClearHistoryBtn) _aiClearHistoryBtn.disabled = true;
 
-                _showAiTypingIndicator(true, '🎨 Generating image...');
+                _showAiTypingIndicator(true, 'Генерация изображения...');
 
                 try {
                     let finalPrompt = rawPrompt;
-                    _showAiTypingIndicator(true, '✨ Enhancing prompt with AI...');
                     try {
                         const enhanceResp = await fetch('/ai/enhance_prompt', {
                             method: 'POST',
@@ -1686,13 +2049,12 @@ async function _sendToAi(messageText, imageFile) {
                             const enhanceData = await enhanceResp.json();
                             if (enhanceData.enhanced && enhanceData.enhanced !== rawPrompt) {
                                 finalPrompt = enhanceData.enhanced;
-                                _showToast('Prompt enhanced', 'success');
+                                p3Toast('Промпт улучшен', 'success');
                             }
                         }
                     } catch (enhanceErr) {
                         console.warn('Enhance failed, using original prompt', enhanceErr);
                     }
-                    _showAiTypingIndicator(true, '🎨 Generating image...');
 
                     const response = await fetch('/ai/generate_image', {
                         method: 'POST',
@@ -1702,14 +2064,14 @@ async function _sendToAi(messageText, imageFile) {
                     const data = await response.json();
                     if (response.ok && data.image_base64) {
                         const imageMarkdown = `![generated](data:image/png;base64,${data.image_base64})`;
-                        const finalText = `🎨 *Generated image for:*\n> ${rawPrompt}\n\n${imageMarkdown}`;
+                        const finalText = `Сгенерировано изображение:\n> ${rawPrompt}\n\n${imageMarkdown}`;
                         _displayAiMessage(finalText, false, null, true);
                     } else {
-                        _showToast(data.detail || data.error || 'Generation failed', 'error');
+                        p3Toast(data.detail || data.error || 'Ошибка генерации', 'error');
                     }
                 } catch (err) {
                     console.error('Image generation error:', err);
-                    _showToast('Network error or service unavailable', 'error');
+                    p3Toast('Ошибка сети или сервис недоступен', 'error');
                 } finally {
                     _isSending = false;
                     _showAiTypingIndicator(false);
@@ -1731,16 +2093,16 @@ async function _sendToAi(messageText, imageFile) {
             researchBtn.onclick = async () => {
                 const text = _aiMessageInput.value.trim();
                 if (!text) {
-                    _showToast('Введите вопрос для исследования', 'warning');
+                    p3Toast('Введите вопрос для исследования', 'warning');
                     return;
                 }
                 if (_isSending) {
-                    _showToast('Подождите, текущий запрос обрабатывается', 'warning');
+                    p3Toast('Подождите, текущий запрос обрабатывается', 'warning');
                     return;
                 }
                 _isSending = true;
                 const originalIcon = researchBtn.textContent;
-                researchBtn.textContent = '⏳';
+                researchBtn.textContent = 'Исследование…';
                 researchBtn.setAttribute('data-active', 'true');
 
                 _aiMessageInput.disabled = true;
@@ -1774,6 +2136,25 @@ async function _sendToAi(messageText, imageFile) {
         }
     }
 
+    // ========== Локальные команды ==========
+    function _aiRunLocalCommand(cmd, arg) {
+        switch (cmd) {
+            case 'new':
+                if (typeof createAiSession === 'function') {
+                    const id = createAiSession();
+                    loadAiSessionsIntoConversations();
+                    const sessions = getAiSessions();
+                    const found = sessions.find(s => s.id === id);
+                    if (typeof window.selectConversation === 'function') {
+                        window.selectConversation(id, found ? found.name : 'AI Chat', false);
+                    }
+                }
+                break;
+            default:
+                p3Toast('Команда /' + cmd + ' пока недоступна локально', 'info');
+        }
+    }
+
     // ─── инициализация сессии ───
     function _initAiChatSession(sessionId) {
     if (_aiChatActive && _currentAiSessionId === sessionId) return;
@@ -1789,7 +2170,7 @@ async function _sendToAi(messageText, imageFile) {
     _aiInternetBtn = document.getElementById('aiInternetBtn');
     _aiImageInput = document.getElementById('aiImageInput');
     _aiClearHistoryBtn = document.getElementById('aiClearHistoryBtn');
-    _closeAiChatBtn = document.getElementById('closeAiChatBtn');
+    _closeAiChatBtn = document.getElementById('closeAiFromChatBtn') || document.getElementById('closeAiChatBtn');
     _aiStopBtn = document.getElementById('aiStopBtn');
     _aiNewChatBtn = document.getElementById('aiNewChatBtn');
     _aiImageGenBtn = document.getElementById('aiImageGenBtn');
@@ -1800,7 +2181,10 @@ async function _sendToAi(messageText, imageFile) {
     // с сервера: attach к идущей генерации, либо готовый ответ, либо обрывок.
     _recoverUnfinishedAiMessage().catch(() => {});
     _setupAiUI();
+    _loadAiModels().catch(() => {});
+    _refreshAiStatus().catch(() => {});
     if (_aiStopBtn) _aiStopBtn.style.display = 'none';
+    if (_aiMessagesContainer) _aiMessagesContainer.scrollTop = _aiMessagesContainer.scrollHeight;
 
     // ✅ Добавлено: пересчёт отступа
     if (typeof window.adjustMessagesPadding === 'function') {
@@ -1831,11 +2215,11 @@ async function _sendToAi(messageText, imageFile) {
                 const text = (n && n.text) ? String(n.text) : '';
                 if (!text) return;
                 // Тост — виден с любого экрана (чаты, список бесед и т.д.)
-                _showToast(`🤖 ${text}`, 'info');
+                _showToast(text, 'info');
                 // Опционально: дублируем как сообщение в текущий AI-чат,
                 // чтобы находка сохранилась в истории сессии.
                 if (_currentAiSessionId && _aiMessagesContainer) {
-                    _displayAiMessage(`🔔 *Проактивная находка:* ${text}`, false, null, true);
+                    _displayAiMessage(`*Проактивная находка:* ${text}`, false, null, true);
                 }
             });
         } catch (e) {
@@ -1860,6 +2244,60 @@ async function _sendToAi(messageText, imageFile) {
             _notifPollTimer = null;
         }
     }
+
+    // ========== Экспорт / очистка всех чатов (AI + обычные) ==========
+    window.exportAllChats = async function() {
+        const data = {
+            ai_sessions: getAiSessions ? getAiSessions() : [],
+            ai_history: {},
+            exported_at: new Date().toISOString(),
+        };
+        // Собираем историю всех AI-сессий
+        try {
+            const sessions = getAiSessions ? getAiSessions() : [];
+            for (const s of sessions) {
+                const key = 'ai_chat_history_' + s.id;
+                const raw = localStorage.getItem(key);
+                data.ai_history[s.id] = raw ? JSON.parse(raw) : [];
+            }
+        } catch (e) { console.warn('Export history error:', e); }
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'blockcoin_chats_export_' + new Date().toISOString().slice(0, 10) + '.json';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        p3Toast('Чаты экспортированы', 'success');
+    };
+
+    window.wipeAllChats = async function() {
+        const ok = await (typeof window.showConfirmModal === 'function'
+            ? window.showConfirmModal('Очистить все чаты?',
+                'Все AI-беседы и их история будут удалены безвозвратно.', 'Удалить', true)
+            : confirm('Удалить все AI-чаты?'));
+        if (!ok) return;
+        try {
+            const sessions = getAiSessions ? getAiSessions() : [];
+            for (const s of sessions) {
+                localStorage.removeItem('ai_chat_history_' + s.id);
+                localStorage.removeItem('ai_stream_partial_' + s.id);
+            }
+            localStorage.removeItem('ai_sessions');
+            loadAiSessionsIntoConversations();
+            p3Toast('Все AI-чаты удалены', 'success');
+            // Переключаемся на первый обычный чат или пустое состояние
+            const firstConv = document.querySelector('.conversation-item:not([data-address^="ai_"])');
+            if (firstConv?.dataset.address) {
+                window.selectConversation(firstConv.dataset.address, '', firstConv.dataset.isGroup === '1');
+            }
+        } catch (e) {
+            console.error('Wipe error:', e);
+            p3Toast('Ошибка очистки чатов', 'error');
+        }
+    };
 
     // ─── экспорт ───
     window._initAiChatSession = _initAiChatSession;
@@ -1888,8 +2326,9 @@ async function _sendToAi(messageText, imageFile) {
                 const btn = document.createElement('button');
                 btn.id = 'newAiChatBtn';
                 btn.className = 'btn-icon-oval';
-                btn.title = 'New AI chat';
-                btn.innerHTML = '🤖+';
+                btn.title = 'Новый AI чат';
+                btn.setAttribute('aria-label', 'Новый AI чат');
+                btn.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/><circle cx="19" cy="5" r="2" fill="currentColor" stroke="none"/></svg>';
                 btn.onclick = function() {
                     const id = createAiSession();
                     loadAiSessionsIntoConversations();
@@ -1920,5 +2359,5 @@ async function _sendToAi(messageText, imageFile) {
         };
     }
 
-    console.log('✅ AI Manager loaded — multiple AI sessions with auto-naming enabled');
+    console.log('AI Manager loaded — multiple AI sessions with auto-naming enabled');
 })();

@@ -14,7 +14,7 @@ set "WHITE=[97m"
 set "BOLD=[1m"
 set "DIM=[2m"
 
-set "PROJECT_DIR=E:\BlockcoinWitres"
+set "PROJECT_DIR=F:\NEl\BlockcoinWitres"
 set "PID_FILE=%PROJECT_DIR%\app.pid"
 set "LOG_FILE=%PROJECT_DIR%\messenger.log"
 set "AUTORESTART_FLAG=%TEMP%\darkmessenger_autorestart.flag"
