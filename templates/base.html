@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="description" content="Decentralized encrypted messenger">
   <meta name="theme-color" content="#0f1115">
   <meta name="color-scheme" content="dark">
@@ -16,11 +16,11 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="BiChat">
 
-  <link rel="stylesheet" href="{{ url_for('static', path='style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='style.css') }}?v=20261218c">
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/2.4.1/purify.min.js"></script>
   <script src="{{ url_for('static', path='js/skeleton-loader.js') }}" defer></script>
-  <script src="{{ url_for('static', path='js/mobile-viewport.js') }}" defer></script>
+  <script src="{{ url_for('static', path='js/mobile-viewport.js') }}?v=20261218" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <script src="{{ url_for('static', path='js/qr-manager.js') }}" defer></script>

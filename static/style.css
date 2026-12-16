@@ -185,8 +185,9 @@ body.light-theme ::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.18); borde
 .bottom-nav {
   position: fixed;
   left: 0; right: 0; bottom: 0;
-  height: calc(var(--nav-height) + env(safe-area-inset-bottom));
-  padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+  min-height: var(--nav-height);
+  height: auto;
+  padding: 8px 12px calc(8px + max(env(safe-area-inset-bottom), 0px));
   display: flex;
   align-items: flex-start;
   justify-content: center;
@@ -196,6 +197,7 @@ body.light-theme ::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.18); borde
   -webkit-backdrop-filter: blur(18px) saturate(120%);
   border-top: 1px solid var(--border);
   z-index: 900;
+  box-sizing: border-box;
 }
 body.light-theme .bottom-nav { background: rgba(244,245,247,0.9); }
 .bottom-nav-item {
@@ -610,17 +612,23 @@ html:has(body.page-chat) {
   overscroll-behavior: none;
 }
 body.page-chat {
-  position: fixed;
-  inset: 0;
+  position: relative;
   width: 100%;
   height: 100vh;
   height: var(--app-h, 100dvh);
   overflow: hidden;
   overscroll-behavior: none;
 }
+@media (max-width: 820px) {
+  body.page-chat {
+    position: fixed;
+    inset: 0;
+    width: auto;
+    height: auto;
+  }
+}
 body.page-chat .app-container {
-  height: 100vh;
-  height: var(--app-h, 100dvh);
+  height: 100%;
   min-height: 0;
   overflow: hidden;
 }
@@ -637,8 +645,14 @@ body.page-chat .content-wrapper.page-container {
 @media (max-width: 820px) {
   body.page-chat.chat-open .content-wrapper.page-container,
   body.page-chat.kb-open .content-wrapper.page-container {
-    height: var(--app-h, 100dvh);
+    flex: 1 1 auto;
+    height: auto;
     padding-bottom: 0;
+  }
+  body.page-chat.kb-open .app-container {
+    height: var(--app-h, 100%);
+    transform: translate3d(0, var(--vv-offset-top, 0px), 0);
+    will-change: transform;
   }
   body.page-chat.chat-open .bottom-nav,
   body.page-chat.kb-open .bottom-nav {
@@ -1267,7 +1281,7 @@ body.light-theme .toggle-slider { background: rgba(0,0,0,0.18); }
 
 /* Toast (p3) */
 #p3-toast {
-  position: fixed; left: 50%; bottom: calc(var(--nav-height) + 20px + env(safe-area-inset-bottom));
+  position: fixed; left: 50%; bottom: calc(var(--nav-height) + 20px + max(env(safe-area-inset-bottom), 24px));
   transform: translateX(-50%) translateY(10px);
   background: var(--bg-elev); color: var(--text); border: 1px solid var(--border);
   padding: 10px 16px; border-radius: 12px; box-shadow: var(--shadow);
@@ -1357,7 +1371,7 @@ body.light-theme .toggle-slider { background: rgba(0,0,0,0.18); }
   .message { max-width: 85%; }
 }
 @media (max-width: 680px) {
-  .page-container { padding: 20px 14px calc(var(--nav-height) + 24px + env(safe-area-inset-bottom)); }
+  .page-container { padding: 20px 14px calc(var(--nav-height) + 28px + max(env(safe-area-inset-bottom), 24px)); }
   .page-header h1, .page-header h2 { font-size: 26px; }
   .auth-card { padding: 24px 20px; }
   .auth-title, .auth-card h1 { font-size: 24px; }
@@ -1382,6 +1396,9 @@ body.light-theme .toggle-slider { background: rgba(0,0,0,0.18); }
   .composer-inner { gap: 4px; padding: 6px; }
   .btn-icon, .btn-icon-oval { width: 38px; height: 38px; min-width: 38px; }
   .chat-header-avatar { width: 40px; height: 40px; border-radius: 50%; }
+  .bottom-nav { gap: 2px; padding-left: 6px; padding-right: 6px; }
+  .bottom-nav-item { min-width: 0; padding: 8px 2px; gap: 3px; }
+  .bottom-nav-item .nav-label { font-size: 9px; }
 }
 
 /* Focus visible */
@@ -1969,6 +1986,10 @@ body.light-theme .skeleton { background: linear-gradient(90deg, rgba(20, 22, 26,
 .animate-message { animation: fadeInUp 240ms var(--ease-out) both; }
 @keyframes fadeInUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
 .animate-page { animation: pageIn 240ms ease-out; }
+/* iOS: transform на <body> делает его containing block для position:fixed,
+   и нижняя панель прыгает на время анимации. Для body — только opacity. */
+@keyframes pageFade { from { opacity: 0; } to { opacity: 1; } }
+body.animate-page { animation: pageFade 240ms ease-out; }
 .page-loading { opacity: 0.85; }
 .page-loaded { opacity: 1; transition: opacity 200ms ease; }
 
@@ -2344,4 +2365,36 @@ html.is-touch .call-item {
   .composer-field textarea, #messageContent { padding: 8px 4px; }
   .message { max-width: 92%; }
   .chat-header-avatar { width: 38px; height: 38px; }
+}
+
+/* ---------- iOS PWA: нижняя панель на странице чата ----------
+   Панель — обычный элемент потока внутри .app-container (а не fixed),
+   высота страницы не зависит от dvh/--app-h. Нижний край панели = нижний
+   край экрана, даже если iOS сдвинул/зазумил visual viewport. */
+@media (max-width: 820px) {
+  .bottom-nav {
+    padding-bottom: calc(10px + max(env(safe-area-inset-bottom), 24px));
+  }
+  .page-container {
+    padding-bottom: calc(var(--nav-height) + 28px + max(env(safe-area-inset-bottom), 24px));
+  }
+
+  html:has(body.page-chat) { overflow: visible; }  /* body и так fixed — скролла нет */
+  /* iOS PWA: --screen-h = реальный низ экрана (ставит mobile-viewport.js, если inset:0 даёт меньше) */
+  body.page-chat { height: var(--screen-h, auto); }
+  body.page-chat .app-container {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+  body.page-chat .content-wrapper.page-container {
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 0;
+  }
+  body.page-chat .bottom-nav {
+    position: relative;
+    left: auto; right: auto; bottom: auto;
+    flex: 0 0 auto;
+  }
 }
