@@ -89,6 +89,8 @@ async def edit_contact_route(body: EditContactRequest, request: Request, address
     if old_name == new_name:
         return {'message': 'No changes', 'unchanged': True}
     if await update_contact_name(address, contact_address, new_name):
+        from cache import bump_contact_cache_version
+        await bump_contact_cache_version()
         from services.messaging import invalidate_conversations_cache
         await invalidate_conversations_cache(address)
         return {'message': 'Contact name updated', 'old_name': old_name, 'new_name': new_name}

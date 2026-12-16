@@ -13,11 +13,19 @@
     let isRecording = false;
 
     // ========== Автоматическое расширение textarea ==========
+    const MAX_TEXTAREA_HEIGHT = 150;
     function autoResizeTextarea(textarea) {
         if (!textarea) return;
         textarea.style.height = 'auto';
-        const newHeight = Math.min(textarea.scrollHeight, 150);
+        const fullHeight = textarea.scrollHeight;
+        const newHeight = Math.min(fullHeight, MAX_TEXTAREA_HEIGHT);
         textarea.style.height = newHeight + 'px';
+        textarea.style.overflowY = fullHeight > MAX_TEXTAREA_HEIGHT ? 'auto' : 'hidden';
+    }
+    function resetTextarea(textarea) {
+        if (!textarea) return;
+        textarea.style.height = '';
+        textarea.style.overflowY = 'hidden';
     }
 
     // ========== Вспомогательные функции ==========
@@ -39,85 +47,118 @@
     }
 
     function showFilePreview(file, type) {
-    const oldPreview = document.getElementById('filePreview');
-    if (oldPreview) oldPreview.remove();
+        const oldPreview = document.getElementById('filePreview');
+        if (oldPreview) oldPreview.remove();
 
-    const previewContainer = document.createElement('div');
-    previewContainer.id = 'filePreview';
-    previewContainer.style.cssText = `
-        display: flex; align-items: center; gap: 8px; padding: 8px 12px;
-        margin: 0 16px 8px 16px; background: rgba(30,30,30,0.95);
-        border-radius: 20px; border: 1px solid rgba(255,255,255,0.1);
-    `;
+        const previewContainer = document.createElement('div');
+        previewContainer.id = 'filePreview';
+        previewContainer.className = 'file-preview';
 
-    let previewContent;
-    let objectUrl = null;
+        let previewContent = '';
+        let objectUrl = null;
 
-    if (type.startsWith('image/')) {
-        objectUrl = URL.createObjectURL(file);
-        if (pendingFile) pendingFile._objectUrl = objectUrl;
-        previewContent = `<img src="${objectUrl}" style="width: 32px; height: 32px; object-fit: cover; border-radius: 4px;">`;
-    } else {
-        previewContent = `<span>${type.startsWith('image') ? '🖼️' : '🎵'}</span>`;
+        if (type.startsWith('image/')) {
+            objectUrl = URL.createObjectURL(file);
+            if (pendingFile) pendingFile._objectUrl = objectUrl;
+            previewContent = `<img class="file-preview-thumb" src="${objectUrl}" alt="">`;
+        } else if (type.startsWith('audio/')) {
+            previewContent = `<span class="file-preview-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg></span>`;
+        } else {
+            previewContent = `<span class="file-preview-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></span>`;
+        }
+
+        previewContainer.innerHTML = `
+            ${previewContent}
+            <span class="file-preview-name">${Utils.escapeHtml(file.name)} <span class="file-preview-size">(${(file.size/1024).toFixed(1)} KB)</span></span>
+            <button id="cancelFileBtn" type="button" class="btn-icon-oval file-preview-close" aria-label="${t('cancel')}" title="${t('cancel')}">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+        `;
+
+        const form = document.querySelector('.chat-panel .input-area');
+        if (form) form.insertBefore(previewContainer, form.firstChild);
+
+        document.getElementById('cancelFileBtn')?.addEventListener('click', () => {
+            if (objectUrl) URL.revokeObjectURL(objectUrl);
+            pendingFile = null;
+            previewContainer.remove();
+            updateSendButtonVisibility();
+        });
     }
-
-    previewContainer.innerHTML = `
-        ${previewContent}
-        <span style="flex:1; font-size:13px;">${Utils.escapeHtml(file.name)} (${(file.size/1024).toFixed(1)} KB)</span>
-        <button id="cancelFileBtn" class="btn-icon-oval"><img src="/static/icons/Remove.png" width="20" height="20" alt="Remove" style="filter: invert(1);"></button>
-    `;
-
-    const form = document.querySelector('.chat-panel .input-area');
-    if (form) {
-        form.insertBefore(previewContainer, form.firstChild);
-    }
-
-    // ✅ Корректируем отступ ПОСЛЕ того, как блок реально добавился в DOM
-    if (window.adjustMessagesPadding) window.adjustMessagesPadding();
-
-    document.getElementById('cancelFileBtn')?.addEventListener('click', () => {
-        if (objectUrl) URL.revokeObjectURL(objectUrl);
-        pendingFile = null;
-        previewContainer.remove();
-        updateSendButtonVisibility();
-        // ✅ После удаления блока тоже корректируем отступ
-        if (window.adjustMessagesPadding) window.adjustMessagesPadding();
-    });
-}
 
     // ========== Запись аудио ==========
+    function pickAudioMimeType() {
+        if (!window.MediaRecorder) return '';
+        const candidates = [
+            'audio/webm;codecs=opus', 'audio/webm',
+            'audio/mp4', 'audio/mp4;codecs=mp4a.40.2',
+            'audio/ogg;codecs=opus', 'audio/ogg'
+        ];
+        for (const type of candidates) {
+            try {
+                if (MediaRecorder.isTypeSupported(type)) return type;
+            } catch (e) {}
+        }
+        return '';
+    }
+
     async function startRecording() {
         if (isRecording) return;
+        let stream = null;
         try {
-            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-            mediaRecorder = new MediaRecorder(stream, { mimeType: 'audio/webm' });
+            if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+                window.NotificationManager?.showToast(t('microphone_denied'), 'error');
+                return;
+            }
+            stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            const preferredMime = pickAudioMimeType();
+            try {
+                mediaRecorder = preferredMime
+                    ? new MediaRecorder(stream, { mimeType: preferredMime })
+                    : new MediaRecorder(stream);
+            } catch (e) {
+                mediaRecorder = new MediaRecorder(stream);
+            }
+            const actualMime = (mediaRecorder.mimeType || preferredMime || 'audio/webm').split(';')[0].trim() || 'audio/webm';
+            const ext = actualMime.includes('mp4') ? 'm4a' : actualMime.includes('ogg') ? 'ogg' : 'webm';
             audioChunks = [];
-            mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
+            const cleanup = () => {
+                isRecording = false;
+                try { stream.getTracks().forEach(tr => tr.stop()); } catch (e) {}
+                document.getElementById('recordIndicator')?.remove();
+            };
+            mediaRecorder.ondataavailable = e => { if (e.data && e.data.size) audioChunks.push(e.data); };
+            mediaRecorder.onerror = () => cleanup();
             mediaRecorder.onstop = async () => {
-                const audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
+                const audioBlob = new Blob(audioChunks, { type: actualMime });
+                audioChunks = [];
                 if (audioBlob.size > 2 * 1024 * 1024) {
                     window.NotificationManager?.showToast(t('audio_too_long', { max: 2 }), 'error');
-                    stream.getTracks().forEach(t => t.stop());
-                    isRecording = false;
+                    cleanup();
                     return;
                 }
-                const file = new File([audioBlob], 'voice.webm', { type: 'audio/webm' });
-                pendingFile = { file, type: 'audio/webm' };
-                showFilePreview(file, 'audio/webm');
-                updateSendButtonVisibility();
-                stream.getTracks().forEach(t => t.stop());
-                isRecording = false;
-                document.getElementById('recordIndicator')?.remove();
+                if (audioBlob.size > 0) {
+                    const file = new File([audioBlob], 'voice.' + ext, { type: actualMime });
+                    pendingFile = { file, type: actualMime };
+                    showFilePreview(file, actualMime);
+                    updateSendButtonVisibility();
+                }
+                cleanup();
             };
             mediaRecorder.start();
             isRecording = true;
             const indicator = document.createElement('div');
             indicator.id = 'recordIndicator';
-            indicator.textContent = t('recording_indicator');
-            indicator.style.cssText = 'position:fixed; bottom:80px; left:50%; transform:translateX(-50%); background:#f44336; color:#fff; padding:8px 16px; border-radius:20px; z-index:1000; cursor:pointer;';
+            indicator.className = 'record-indicator';
+            indicator.setAttribute('role', 'button');
+            indicator.setAttribute('tabindex', '0');
+            indicator.innerHTML = `<span class="record-dot" aria-hidden="true"></span><span>${t('recording_indicator')}</span>`;
             indicator.onclick = () => { if (mediaRecorder?.state === 'recording') mediaRecorder.stop(); };
             document.body.appendChild(indicator);
         } catch (err) {
+            if (stream) { try { stream.getTracks().forEach(tr => tr.stop()); } catch (e) {} }
+            isRecording = false;
+            document.getElementById('recordIndicator')?.remove();
             window.NotificationManager?.showToast(t('microphone_denied'), 'error');
         }
     }
@@ -138,10 +179,14 @@
     }
 
     // ── Проверка типа ──
-    const allowedTypes = type === 'image'
-        ? ['image/jpeg', 'image/png', 'image/gif', 'image/webp']
-        : ['audio/webm', 'audio/mp4', 'audio/ogg'];
-    if (!allowedTypes.includes(file.type)) {
+    const allowedImageTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+    const allowedAudioTypes = ['audio/webm', 'audio/mp4', 'audio/ogg', 'audio/mpeg', 'audio/x-m4a', 'audio/m4a'];
+    const fileMime = (file.type || '').split(';')[0].trim().toLowerCase();
+    const fileExt = (file.name.split('.').pop() || '').toLowerCase();
+    const typeAllowed = type === 'image'
+        ? allowedImageTypes.includes(fileMime)
+        : (allowedAudioTypes.includes(fileMime) || (fileMime === '' && ['webm', 'mp4', 'm4a', 'ogg', 'oga', 'mp3'].includes(fileExt)));
+    if (!typeAllowed) {
         window.NotificationManager?.showToast(
             t('unsupported_file_type', { type: type }),
             'error'
@@ -193,40 +238,36 @@
             }
         };
         reader.readAsDataURL(file);
+        event.target.value = '';
         // Важно: выходим, чтобы не выполнять код для несжатых файлов
         return;
     }
 
     // ── Для аудио и прочих файлов сжатие не применяем ──
-    pendingFile = { file, type: file.type };
-    showFilePreview(file, file.type);
+    let resolvedType = file.type;
+    if (!resolvedType) {
+        const mimeByExt = { webm: 'audio/webm', mp4: 'audio/mp4', m4a: 'audio/mp4', ogg: 'audio/ogg', oga: 'audio/ogg', mp3: 'audio/mpeg' };
+        resolvedType = mimeByExt[fileExt] || '';
+    }
+    pendingFile = { file, type: resolvedType };
+    showFilePreview(file, resolvedType);
     updateSendButtonVisibility();
     event.target.value = '';
 }
 
     // ========== Функция управления видимостью кнопок ==========
     function updateSendButtonVisibility() {
-        const sendBtn = document.getElementById('sendButton');
-        const recordBtn = document.getElementById('recordAudioButton');
-        if (!sendBtn || !recordBtn) return;
-
+        const form = document.querySelector('.chat-panel .input-area');
+        if (!form) return;
         const messageInput = document.getElementById('messageContent');
         const hasText = messageInput && messageInput.value.trim() !== '';
         const hasFile = pendingFile !== null;
         const hasReply = !!(window.getReplyQuote && window.getReplyQuote());
-
-        if (hasText || hasFile || hasReply) {
-            sendBtn.style.display = 'flex';
-            recordBtn.style.display = 'none';
-        } else {
-            sendBtn.style.display = 'none';
-            recordBtn.style.display = 'flex';
-        }
+        form.classList.toggle('has-content', !!(hasText || hasFile || hasReply));
     }
 
     // ========== Отправка сообщения ==========
     async function sendMessage() {
-    if (State.currentChatAddress === 'ai_bot') return;
     if (window.isSending) return;
     const contentEl = document.getElementById('messageContent');
     let content = contentEl ? contentEl.value.trim() : '';
@@ -245,7 +286,7 @@
     const isGroup = State.currentChatIsGroup;
     const groupId = isGroup && recipient.startsWith('group:') ? recipient.split(':')[1] : null;
 
-    if (contentEl) { contentEl.value = ''; contentEl.style.height = 'auto'; }
+    if (contentEl) { contentEl.value = ''; resetTextarea(contentEl); }
     const fileToSend = pendingFile;
     pendingFile = null;
     if (fileToSend && fileToSend._objectUrl) {
@@ -269,7 +310,10 @@
         if (emptyState) emptyState.remove();
         const tempElement = window.createMessageElement(tempMsg);
         container.appendChild(tempElement);
-        tempElement.scrollIntoView({ behavior: 'smooth', block: 'end' });
+        // Stick to the bottom using the shared scroll controller (single,
+        // cancellable scroll — no competing smooth scrolls / page jumps).
+        if (window.smartScrollToBottom) window.smartScrollToBottom(container, true);
+        else container.scrollTop = container.scrollHeight;
     }
 
     try {
@@ -412,31 +456,29 @@
             // Обновляем превью в списке разговоров
             window.updateConversationPreview(recipient, content.slice(0, 40) || t('sent_preview'));
 
-            // КОРРЕКТИРОВКА: принудительно обновляем отступ и прокручиваем вниз
-            if (window.adjustMessagesPadding) window.adjustMessagesPadding();
+            // Keep the latest sent message in view without competing animations.
             const msgContainer = document.getElementById('messagesContainer');
-            if (msgContainer) {
-                msgContainer.scrollTo({ top: msgContainer.scrollHeight, behavior: 'smooth' });
+            if (msgContainer && window.smartScrollToBottom) {
+                window.smartScrollToBottom(msgContainer, true);
             }
         } else {
             document.getElementById('msg-' + tempId)?.remove();
             window.NotificationManager?.showToast(data.error || t('send_failed'), 'error');
-            if (window.adjustMessagesPadding) window.adjustMessagesPadding();
         }
     } catch (err) {
         console.error(err);
         document.getElementById('msg-' + tempId)?.remove();
         window.NotificationManager?.showToast(err.message, 'error');
-        if (window.adjustMessagesPadding) window.adjustMessagesPadding();
     } finally {
         window.isSending = false;
         const sendBtn = document.getElementById('sendButton');
         if (sendBtn) sendBtn.disabled = false;
-        document.getElementById('messageContent')?.focus();
+        try {
+            document.getElementById('messageContent')?.focus({ preventScroll: true });
+        } catch (e) {
+            document.getElementById('messageContent')?.focus();
+        }
         updateSendButtonVisibility();
-        setTimeout(() => {
-            if (window.adjustMessagesPadding) window.adjustMessagesPadding();
-        }, 50);
     }
 }
 
@@ -519,7 +561,7 @@
                 updateSendButtonVisibility();
             });
             msgInput.addEventListener('keydown', (e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
+                if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
                     e.preventDefault();
                     sendMessage();
                 }
@@ -528,16 +570,16 @@
         if (aiInput) {
             aiInput.addEventListener('input', () => autoResizeTextarea(aiInput));
         }
+        const searchInput = document.getElementById('chatSearchInput');
+        if (searchInput) {
+            searchInput.oninput = (e) => {
+                if (typeof window.filterChats === 'function') window.filterChats(e.target.value || '');
+            };
+        }
 
         const startChatBtn = document.getElementById('startNewChatBtn');
         if (startChatBtn) startChatBtn.onclick = startNewChat;
 
-        const aiChatBtn = document.getElementById('aiChatBtn');
-        if (aiChatBtn) {
-            aiChatBtn.onclick = () => {
-                window.selectConversation('ai_bot', t('ai_assistant'), false);
-            };
-        }
 
         const clearConvBtn = document.getElementById('clearConversationBtn');
         if (clearConvBtn) {
@@ -554,7 +596,7 @@
                         window.loadMessagesForConversation(State.currentChatAddress, false);
                         window.NotificationManager?.showToast(t('chat_cleared'), 'success');
                         const msgField = document.getElementById('messageContent');
-                        if (msgField) msgField.value = '';
+                        if (msgField) { msgField.value = ''; resetTextarea(msgField); }
                         pendingFile = null;
                         document.getElementById('filePreview')?.remove();
                         updateSendButtonVisibility();
@@ -805,7 +847,7 @@
 
     // При открытии чата подтягиваем закреп с сервера (локальная копия — запасной вариант)
     window.loadPinFromServer = async function (chatAddress) {
-        if (!chatAddress || chatAddress === 'ai_bot') return;
+        if (!chatAddress) return;
         try {
             const res = await fetch('/get_pin?chat_with=' + encodeURIComponent(chatAddress));
             if (!res.ok) return;
@@ -900,7 +942,7 @@
                     // Pinning from a preview / closed chat: remember the request
                     // and open the owning conversation first - the pin is then
                     // applied automatically (see _tryConsumePendingPin).
-                    if (!chatAddress || chatAddress === 'ai_bot') {
+                    if (!chatAddress) {
                         const targetAddr = resolveMessageChatAddress(msgId);
                         if (targetAddr) {
                             try { localStorage.setItem('_pendingPin', JSON.stringify({ chat: targetAddr, messageId: msgId })); } catch (e) {}
@@ -1005,60 +1047,57 @@
     window.startNewChat = startNewChat;
     window.autoResizeTextarea = autoResizeTextarea;
     window.updateSendButtonVisibility = updateSendButtonVisibility;
+    window.getMessageText = getMessageText;
 
-    // Theme toggle function
-    window.toggleTheme = function() {
-        const body = document.body;
-        const isLight = body.classList.toggle('light-theme');
-        localStorage.setItem('theme', isLight ? 'light' : 'dark');
+    // Theme toggle/init lives in shared-ui.js (global, delegated, SPA-safe).
 
-        // Update icon visibility
-        const sunIcon = document.querySelector('.sun-icon');
-        const moonIcon = document.querySelector('.moon-icon');
-        if (sunIcon && moonIcon) {
-            sunIcon.classList.toggle('hidden', isLight);
-            moonIcon.classList.toggle('hidden', !isLight);
-        }
-    };
-
-    // Add event listener for theme toggle button
-    document.addEventListener('DOMContentLoaded', function() {
-        const themeBtn = document.getElementById('themeToggleBtn');
-        if (themeBtn) {
-            themeBtn.addEventListener('click', window.toggleTheme);
-        }
-    });
-
-    // Initialize theme from localStorage
-    (function initTheme() {
-        const savedTheme = localStorage.getItem('theme') || 'dark';
-        if (savedTheme === 'light') {
-            document.body.classList.add('light-theme');
-            const sunIcon = document.querySelector('.sun-icon');
-            const moonIcon = document.querySelector('.moon-icon');
-            if (sunIcon && moonIcon) {
-                sunIcon.classList.add('hidden');
-                moonIcon.classList.remove('hidden');
-            }
-        }
-    })();
-
-    // Search chats function
+    // Search chats function — respects archived conversations and the
+    // archive toggle state (archived items are hidden unless expanded).
     window.filterChats = function(query) {
         const list = document.getElementById('conversationsList');
         if (!list) return;
         const items = list.querySelectorAll('.conversation-item');
-        const lowerQuery = query.toLowerCase();
+        const lowerQuery = String(query || '').trim().toLowerCase();
+        const archiveExpanded = list.dataset.archiveOpen === '1';
+        let visibleCount = 0;
 
         items.forEach(item => {
-            const name = item.querySelector('.name')?.textContent?.toLowerCase() || '';
-            const meta = item.querySelector('.meta')?.textContent?.toLowerCase() || '';
-            if (name.includes(lowerQuery) || meta.includes(lowerQuery)) {
-                item.style.display = '';
-            } else {
-                item.style.display = 'none';
-            }
+            const name = (item.querySelector('.name')?.textContent || '').toLowerCase();
+            const meta = (item.querySelector('.meta')?.textContent || '').toLowerCase();
+            const address = (item.dataset.address || '').toLowerCase();
+            const isArchived = item.dataset.archived === '1';
+            const matches = !lowerQuery || name.includes(lowerQuery) || meta.includes(lowerQuery) || address.includes(lowerQuery);
+            // While searching, archived matches are shown too so nothing is "lost".
+            const archivedAllowed = !isArchived || archiveExpanded || !!lowerQuery;
+            const visible = matches && archivedAllowed;
+            item.style.display = visible ? '' : 'none';
+            if (visible) visibleCount++;
         });
+
+        // Hide the archive toggle while a query is active if nothing archived matches.
+        const toggle = list.querySelector('.archive-toggle');
+        if (toggle) {
+            if (lowerQuery) {
+                const anyArchivedMatch = Array.from(items).some(item =>
+                    item.dataset.archived === '1' && item.style.display !== 'none');
+                toggle.style.display = anyArchivedMatch ? '' : 'none';
+            } else {
+                toggle.style.display = '';
+            }
+        }
+
+        let empty = list.querySelector('.search-empty');
+        if (lowerQuery && visibleCount === 0 && !list.querySelector('.empty-state')) {
+            if (!empty) {
+                empty = document.createElement('p');
+                empty.className = 'search-empty text-muted text-center';
+                const lang = String((window.i18next && i18next.language) || document.documentElement.lang || 'en').slice(0, 2);
+                empty.textContent = lang === 'ru' ? 'Ничего не найдено' : 'Nothing found';
+                list.appendChild(empty);
+            }
+        } else if (empty) {
+            empty.remove();
+        }
     };
 
     // ========== Reply quote (WhatsApp-style) ==========
@@ -1084,7 +1123,7 @@
     // message's own sender dataset.
     function resolveMessageChatAddress(msgId) {
         const cur = window.State?.currentChatAddress;
-        if (cur && cur !== 'ai_bot') return cur;
+        if (cur) return cur;
         const el = findMessageEl(msgId);
         if (el) {
             const item = el.closest('.conversation-item');
@@ -1106,6 +1145,7 @@
         if (ta && typeof window.attachReplyQuote === 'function') {
             const p = window._pendingReply || payload;
             window._pendingReply = null;
+            try { sessionStorage.removeItem('_replyRetry'); } catch (e) {}
             window.attachReplyQuote(p);
             return;
         }
@@ -1127,18 +1167,17 @@
         // On mobile the chat panel is toggled via inline display styles
         // (showChatPanel in chat.html) - open it so the reply chip and input
         // are actually visible before attaching the quote.
-        if (panel && window.innerWidth < 768 && typeof window.showChatPanel === 'function') {
+        if (panel && window.innerWidth <= 820 && typeof window.showChatPanel === 'function') {
             window.showChatPanel();
-        } else if (panel && !panel.classList.contains('open')) {
-            panel.classList.add('open');
         }
+        if (panel) panel.classList.add('open');
 
         const chatAddress = window.State?.currentChatAddress;
         // No chat open (or the AI assistant is open, where replies make no
         // sense): open the conversation that owns the quoted message first,
         // then attach the chip. We do NOT require the message itself to be
         // rendered - only the input must exist (see _ensureReplyAttached).
-        if (!textarea || !chatAddress || chatAddress === 'ai_bot') {
+        if (!textarea || !chatAddress) {
             const targetAddr = resolveMessageChatAddress(messageId);
             if (targetAddr) {
                 window._pendingReply = { messageId, sender, text };
@@ -1182,7 +1221,7 @@
                 panel.style.display = '';
                 panel.classList.add('open');
             }
-            if (window.innerWidth < 768 && typeof window.showChatPanel === 'function') {
+            if (window.innerWidth <= 820 && typeof window.showChatPanel === 'function') {
                 window.showChatPanel();
             }
         }
@@ -1211,7 +1250,7 @@
                 <div class="reply-quote-sender">${escapeHtml(_replyQuote.sender || t('reply'))}</div>
                 <div class="reply-quote-text truncate">${escapeHtml(shortText)}</div>
             </div>
-            <button type="button" class="reply-quote-close" aria-label="Cancel reply">&times;</button>`;
+            <button type="button" class="reply-quote-close" aria-label="Cancel reply"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>`;
         box.classList.add('active');
         box.querySelector('.reply-quote-body').addEventListener('click', () => {
             window.scrollToAndHighlightMessage(_replyQuote.messageId);
@@ -1395,14 +1434,11 @@
     }
     window.jumpToPinnedMessage = jumpToMessage;
 
-    // Keep messages-container padding so the floating pinned pill never covers
-    // the first message line (Telegram behaviour).
+    // The pinned bar lives in normal flow between the header and messages,
+    // so no extra dynamic padding is needed on the messages container.
     function adjustPinnedBarPadding() {
         const container = document.getElementById('messagesContainer');
-        const bar = document.getElementById('pinnedMessagesBar');
-        if (!container || !bar) return;
-        const active = bar.classList.contains('active');
-        container.style.paddingTop = active ? '60px' : '';
+        if (container && container.style.paddingTop) container.style.paddingTop = '';
     }
     window.adjustPinnedBarPadding = adjustPinnedBarPadding;
     const _origUpdatePinnedBar = window.updatePinnedMessageBar;

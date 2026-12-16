@@ -1,0 +1,31 @@
+<aside class="conversations-panel" id="conversationsPanel">
+  <div class="conversations-header">
+    <div class="conversations-header-top">
+      <div>
+        <h2 class="panel-title" data-i18n="chats">Chats</h2>
+        <p class="panel-subtitle" data-i18n="chats_subtitle">Your recent conversations</p>
+      </div>
+      <button id="newChatBtn" class="btn-icon-oval" type="button" title="New chat" aria-label="New chat" data-i18n-title="new_chat">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 5v14"/><path d="M5 12h14"/>
+        </svg>
+      </button>
+    </div>
+    <div class="search-container">
+      <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <input type="search" id="chatSearchInput" class="input search-input" placeholder="Search chats" data-i18n-placeholder="search_chats" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" inputmode="search">
+    </div>
+  </div>
+
+  <div class="conversations-list" id="conversationsList">
+    <div class="empty-state" id="conversationsEmptyState">
+      <div class="empty-state-icon" aria-hidden="true">
+        <svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+        </svg>
+      </div>
+      <p class="empty-state-title" data-i18n="no_chats_title">No chats yet</p>
+      <p class="empty-state-text" data-i18n="no_chats_text">Start a new conversation to see it here.</p>
+    </div>
+  </div>
+</aside>

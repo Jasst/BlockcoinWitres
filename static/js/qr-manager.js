@@ -125,7 +125,7 @@
             console.warn('QRScanner error shown to user:', message);
             window.NotificationManager?.showToast(message, 'error');
             if (resultEl) {
-                resultEl.textContent = '⚠️ ' + message;
+                resultEl.textContent = message;
                 resultEl.style.color = 'var(--status-error)';
                 DOM.show(resultEl);
             }
@@ -185,7 +185,7 @@
                             window.NotificationManager?.showToast(t('address_scanned'), 'success');
                             return;
                         } else {
-                            console.warn('⚠️ QR data not recognized as address:', code.data);
+                            console.warn('QR data not recognized as address:', code.data);
                             if (resultEl) {
                                 resultEl.textContent = t('not_valid_address');
                                 resultEl.style.color = 'var(--status-warning)';
@@ -254,7 +254,7 @@
                 if (addressInput) {
                     addressInput.value = addr;
                     if (result) {
-                        result.textContent = '✓ Address scanned! Click "Start Chat" to begin';
+                        result.textContent = 'Address scanned! Click "Start Chat" to begin';
                         result.style.color = 'var(--status-success)';
                         DOM.show(result);
                     }
@@ -284,7 +284,7 @@
                     nameEl.value = 'Contact_' + addr.slice(0, 8);
                 }
                 if (result) {
-                    result.textContent = '✓ Scanned! Adding contact...';
+                    result.textContent = 'Scanned! Adding contact...';
                     result.style.color = 'var(--status-success)';
                     DOM.show(result);
                 }
@@ -319,7 +319,7 @@
                 if (addressInput) {
                     addressInput.value = addr;
                     if (result) {
-                        result.textContent = '✓ Address scanned! Ready to send.';
+                        result.textContent = 'Address scanned! Ready to send.';
                         result.style.color = 'var(--status-success)';
                         DOM.show(result);
                     }

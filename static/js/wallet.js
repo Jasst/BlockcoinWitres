@@ -13,9 +13,9 @@
       'mining_getting_proof': 'Mining... getting current proof',
       'mining_difficulty': 'Mining... difficulty={difficulty}, max tries={tries}M',
       'hashing_progress': 'Hashing... {current}k / {total}k | {elapsed}s',
-      'block_found': '🎉 BLOCK FOUND!',
+      'block_found': 'BLOCK FOUND!',
       'block_mined': 'Block mined! +{reward} BlockCoin',
-      'block_mined_toast': '⛏ Block mined! +{reward} BlockCoin',
+      'block_mined_toast': 'Block mined! +{reward} BlockCoin',
       'mining_failed': 'Mining failed',
       'network_error_submit': 'Network error during submit',
       'network_error': 'Network error',
@@ -30,29 +30,29 @@
       'network_stats_updated': 'Network stats updated',
       'no_transactions': 'No transactions yet',
       'failed_to_load': 'Failed to load',
-      'lottery_reward': '🎁 Lottery Reward',
-      'fee': '💸 Fee',
-      'sent': '📤 Sent',
-      'received': '📥 Received',
-      'block_reward': '⛏ Block Reward',
-      'stake_label': '🔒 Stake',
+      'lottery_reward': 'Lottery Reward',
+      'fee': 'Fee',
+      'sent': 'Sent',
+      'received': 'Received',
+      'block_reward': 'Block Reward',
+      'stake_label': 'Stake',
       'unstake_label': '🔓 Unstake',
-      'airdrop': '🪂 Airdrop',
-      'message_fee': '💬 Message Fee',
-      'staking_reward': '💸 Staking Reward',
+      'airdrop': 'Airdrop',
+      'message_fee': 'Message Fee',
+      'staking_reward': 'Staking Reward',
       'invalid_address': 'Enter a valid 64-character hex address.',
       'positive_amount': 'Enter a positive amount.',
-      'sent_success': '✓ Sent!',
+      'sent_success': 'Sent!',
       'send_error': 'Error: {error}',
-      'hide_qr': '📱 Hide QR Code',
-      'show_qr': '📱 Show QR Code',
+      'hide_qr': 'Hide QR Code',
+      'show_qr': 'Show QR Code',
       'qr_error': 'QR error',
       'address_copied': 'Address copied',
       'nothing_to_copy': 'Nothing to copy',
       'qr_not_ready': 'QR not ready',
       'camera_error': 'Camera error: {error}',
-      'address_scanned': '✓ Address scanned',
-      'not_valid_wallet_qr': '⚠️ Not a valid wallet QR',
+      'address_scanned': 'Address scanned',
+      'not_valid_wallet_qr': 'Not a valid wallet QR',
       'fee_label': 'Fee: {fee} BlockCoin',
       'pending_income': 'Pending income: {amount} BlockCoin',
       'apr_label': 'APR: {apr}%',
@@ -210,7 +210,7 @@
       window.wsClient.onMessage = (data) => {
         if (originalOnMessage) originalOnMessage(data);
         if (data.type === 'new_block' && miningActive) {
-          console.log('🔔 New block mined by network, restarting mining...');
+          console.log('New block mined by network, restarting mining...');
           refreshNetworkStats();
           refreshBalance();
           const wasActive = miningActive;
@@ -384,7 +384,7 @@
     }
     const data = await res.json();
     if (!data.transactions.length) {
-      list.innerHTML = `<div class="empty-state"><div class="icon">💳</div><p>${t('no_transactions')}</p></div>`;
+      list.innerHTML = `<div class="empty-state"><div class="icon"></div><p>${t('no_transactions')}</p></div>`;
       return;
     }
     while (list.firstChild) list.removeChild(list.firstChild);
@@ -453,9 +453,9 @@
 
       if (tx.type === 'transfer') {
         if (tx.sender === MY_ADDRESS) {
-          addressDiv.textContent = '→ ' + tx.recipient; // Если отправили мы, показываем получателя
+          addressDiv.textContent = tx.recipient; // Если отправили мы, показываем получателя
         } else {
-          addressDiv.textContent = '← ' + tx.sender; // Если нам, показываем отправителя
+          addressDiv.textContent = tx.sender; // Если нам, показываем отправителя
         }
       }
       // =========================================================

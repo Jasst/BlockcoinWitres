@@ -1,0 +1,352 @@
+<div class="page-container">
+  <div class="page-header">
+    <h2 data-i18n="contacts">Контакты</h2>
+    <button class="btn-primary-oval" onclick="QRManager.openForContacts()"  >
+    <img src="/static/icons/Cam.png" width="24" height="24" alt="Scan QR" style="filter: invert(1);"> Scan QR
+</button>
+  </div>
+
+  <div id="qrScannerContainer" class="qr-scanner-container hidden">
+    <div class="qr-video-wrapper">
+        <video id="qrVideo" playsinline autoplay muted disablepictureinpicture></video>
+        <div class="qr-frame"></div>
+    </div>
+    <p class="text-muted" style="margin: 12px 0 8px;" data-i18n="scan_qr">Point camera at QR code</p>
+    <div id="scanResult" class="scan-result hidden"></div>
+    <button class="btn-oval" onclick="QRManager.closeScanner()" data-i18n="cancel">Cancel</button>
+</div>
+
+  <div class="list-container" id="contactsList">
+    <div class="loading" data-i18n="loading">Loading contacts…</div>
+  </div>
+
+  <div class="add-contact-form">
+    <input type="text" id="contactName" class="input" placeholder="Name" maxlength="50" data-i18n-placeholder="name">
+    <input type="text" id="contactAddress" class="input input-monospace" placeholder="64-character address" maxlength="64" data-i18n-placeholder="address">
+    <button class="btn-primary-oval" onclick="addContact()" data-i18n="add_contact" data-i18n="add_contact">Add contact</button>
+    <p class="text-muted form-hint" data-i18n="form_hint">Name: 1-50 characters. Address: 64 hex characters.</p>
+  </div>
+</div>
+
+
+<script src="{{ url_for('static', path='js/context-menu.js') }}"></script>
+<script>
+(function() {
+  if (window._contactsScriptLoaded) return;
+  window._contactsScriptLoaded = true;
+
+  const MAX_NAME_LENGTH = 50;
+  const ADDRESS_REGEX = /^[0-9a-f]{64}$/i;
+
+  let allContacts = [];
+  let csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
+
+  const $ = (id) => document.getElementById(id);
+  const escapeHtml = (str) => {
+    const div = document.createElement('div');
+    div.textContent = str ?? '';
+    return div.innerHTML;
+  };
+  const escapeAttr = (str) => String(str ?? '').replace(/'/g, "&#39;").replace(/"/g, "&quot;");
+  const isValidAddress = (addr) => ADDRESS_REGEX.test(String(addr || '').trim());
+  const isValidName = (name) => {
+    const n = String(name || '').trim();
+    return n.length >= 1 && n.length <= MAX_NAME_LENGTH && !/[\u0000-\u001F\u007F]/.test(n);
+  };
+
+  async function secureFetch(url, options = {}) {
+    const headers = {
+      'Content-Type': 'application/json',
+      ...(csrfToken && { 'X-CSRF-Token': csrfToken }),
+      ...(options.headers || {})
+    };
+    try {
+      const res = await fetch(url, { ...options, headers, credentials: 'same-origin' });
+      if (res.status === 401) {
+        window.NotificationManager?.showToast('Session expired', 'error');
+        setTimeout(() => location.href = '/login', 1500);
+        return null;
+      }
+      return res;
+    } catch (e) {
+      console.error('Network error:', e);
+      window.NotificationManager?.showToast('Connection failed', 'error');
+      return null;
+    }
+  }
+
+  function showCustomModal(options) {
+    return new Promise((resolve) => {
+      const modalId = 'custom-modal-' + Date.now();
+      const modalHtml = `
+        <div id="${modalId}" class="modal-overlay hidden">
+          <div class="modal" style="max-width:400px;">
+            <header class="modal-header"><h3>${escapeHtml(options.title)}</h3><button class="modal-close" data-close aria-label="Закрыть"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></header>
+            <div class="modal-body">${options.bodyHtml || ''}</div>
+            <footer class="modal-footer">
+              ${options.buttons.map(btn => `<button class="${btn.className || 'btn-oval'}" data-action="${btn.action}">${escapeHtml(btn.label)}</button>`).join('')}
+            </footer>
+          </div>
+        </div>`;
+      document.body.insertAdjacentHTML('beforeend', modalHtml);
+      const modalEl = document.getElementById(modalId);
+      ModalManager.open(modalId, { closeOnOverlay: false, preventEscClose: false });
+      const close = (result) => { ModalManager.close(modalId); modalEl.remove(); resolve(result); };
+      modalEl.querySelector('[data-close]')?.addEventListener('click', () => close(null));
+      options.buttons.forEach(btn => {
+        const btnEl = modalEl.querySelector(`[data-action="${btn.action}"]`);
+        if (btnEl) {
+          btnEl.addEventListener('click', () => {
+            let result = btn.value;
+            if (btn.getValue) result = btn.getValue(modalEl);
+            close(result);
+          });
+        }
+      });
+    });
+  }
+
+  async function showPromptModal(title, placeholder, defaultValue = '') {
+    return await showCustomModal({
+      title: title,
+      bodyHtml: `<input type="text" id="prompt-input" class="input" placeholder="${escapeHtml(placeholder)}" value="${escapeHtml(defaultValue)}" style="width:100%;">`,
+      buttons: [
+        { label: i18next.t('cancel'), className: 'btn-oval', action: 'cancel', value: null },
+        { label: i18next.t('save'), className: 'btn-primary-oval', action: 'save', getValue: (modal) => modal.querySelector('#prompt-input').value }
+      ]
+    });
+  }
+
+  async function showConfirmModal(title, message) {
+    return await showCustomModal({
+      title: title,
+      bodyHtml: `<p>${escapeHtml(message)}</p>`,
+      buttons: [
+        { label: i18next.t('cancel'), className: 'btn-oval', action: 'cancel', value: false },
+        { label: i18next.t('delete'), className: 'btn-primary-oval', action: 'confirm', value: true }
+      ]
+    });
+  }
+
+  async function loadContacts() {
+    const container = $('contactsList');
+    if (!container) return;
+    container.innerHTML = '<div class="loading">' + i18next.t('loading') + '</div>';
+    try {
+      const res = await secureFetch('/get_contacts');
+      if (!res) throw new Error('Network error');
+      const data = await res.json();
+      if (!res.ok || !Array.isArray(data.contacts)) throw new Error(data.error || 'Invalid response');
+      allContacts = data.contacts;
+      if (allContacts.length === 0) {
+        container.innerHTML = `<div class="empty-state">
+  <div class="icon"></div>
+  <p data-i18n="no_contacts">No contacts</p>
+  <p class="text-muted" data-i18n="add_contact_hint">Add a contact to start chatting</p>
+</div>`;
+        return;
+      }
+      container.innerHTML = '';
+      allContacts.forEach((c, i) => {
+        const item = document.createElement('div');
+        item.className = 'list-item';
+        item.dataset.address = c.address;
+        const shortAddress = c.address.slice(0, 10) + '…' + c.address.slice(-6);
+        item.innerHTML = `
+          <div class="info">
+            <div class="name truncate">${escapeHtml(c.name)}</div>
+            <div class="address font-mono truncate" style="cursor:pointer; font-size: 12px;" title="${i18next.t('copy_address')}">${escapeHtml(shortAddress)}</div>
+          </div>
+          <div class="actions">
+            <button class="btn-icon-oval" onclick="copyAddressFromElement('${escapeAttr(c.address)}')" title="${i18next.t('copy_address')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>
+            <button class="btn-icon-oval" onclick="startChatWithContact('${escapeAttr(c.address)}', '${escapeAttr(c.name)}')" title="${i18next.t('start_chat')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></button>
+            <button class="btn-icon-oval" onclick="editContact('${escapeAttr(c.address)}', '${escapeAttr(c.name)}', this)" title="${i18next.t('edit')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+            <button class="btn-icon-oval danger" onclick="deleteContact('${escapeAttr(c.address)}', this)" title="${i18next.t('delete')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></button>
+          </div>`;
+        container.appendChild(item);
+      });
+      document.querySelectorAll('.address').forEach(el => {
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const fullAddr = el.closest('.list-item')?.dataset.address;
+          if (fullAddr) copyAddressToClipboard(fullAddr);
+        });
+      });
+      if (window.localizePage) window.localizePage();
+    } catch (error) {
+      console.error(error);
+      container.innerHTML = '<p class="text-muted text-center">' + i18next.t('error_load') + '</p>';
+      window.NotificationManager?.showToast(i18next.t('error_load'), 'error');
+    }
+  }
+
+  function copyAddressToClipboard(text) {
+    if (!text) return;
+    navigator.clipboard.writeText(text).then(() => {
+      window.NotificationManager?.showToast(i18next.t('copied'), 'success');
+    }).catch(() => fallbackCopy(text));
+  }
+  function fallbackCopy(text) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    window.NotificationManager?.showToast(i18next.t('copied'), 'success');
+  }
+  function copyAddressFromElement(addr) { copyAddressToClipboard(addr); }
+
+  function startChatWithContact(address, name) {
+    if (!isValidAddress(address)) { window.NotificationManager?.showToast(i18next.t('invalid_address'), 'error'); return; }
+    const params = new URLSearchParams({ start_with: address, name: name || '' });
+    location.href = '/chat?' + params.toString();
+  }
+
+  async function addContact() {
+    const nameInput = $('contactName');
+    const addrInput = $('contactAddress');
+    const name = nameInput?.value.trim();
+    const address = addrInput?.value.trim().toLowerCase();
+    if (!name || !address) { window.NotificationManager?.showToast(i18next.t('fill_both'), 'warning'); return false; }
+    if (!isValidName(name)) { window.NotificationManager?.showToast(i18next.t('invalid_name'), 'warning'); return false; }
+    if (!isValidAddress(address)) { window.NotificationManager?.showToast(i18next.t('invalid_address'), 'error'); return false; }
+    const exists = allContacts.some(c => c.address.toLowerCase() === address);
+    if (exists) { window.NotificationManager?.showToast(i18next.t('contact_exists'), 'warning'); startChatWithContact(address, name); return true; }
+    try {
+      const res = await secureFetch('/add_contact', { method: 'POST', body: JSON.stringify({ name, address }) });
+      if (!res) return false;
+      const data = await res.json();
+      if (res.ok) {
+        nameInput.value = '';
+        addrInput.value = '';
+        await loadContacts();
+        window.NotificationManager?.showToast(i18next.t('contact_added'), 'success');
+        return true;
+      } else {
+        window.NotificationManager?.showToast(data.error || i18next.t('error'), 'error');
+        return false;
+      }
+    } catch (error) { console.error(error); return false; }
+  }
+
+  async function editContact(address, currentName, btn) {
+    if (!isValidAddress(address)) { window.NotificationManager?.showToast(i18next.t('invalid_contact'), 'error'); return; }
+    const newName = await showPromptModal(i18next.t('edit_contact'), i18next.t('enter_new_name'), currentName);
+    if (newName === null) return;
+    const trimmed = newName.trim();
+    if (!isValidName(trimmed)) { window.NotificationManager?.showToast(i18next.t('invalid_name'), 'warning'); return; }
+    if (trimmed === currentName) return;
+    btn.disabled = true;
+    const originalText = btn.innerHTML;
+    btn.classList.add('btn-loading');
+    btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 3a9 9 0 1 0 9 9" /></svg>';
+    try {
+      const res = await secureFetch('/edit_contact', { method: 'POST', body: JSON.stringify({ address, name: trimmed }) });
+      if (!res) return;
+      const data = await res.json();
+      if (res.ok) {
+        const item = btn.closest('.list-item');
+        const nameEl = item?.querySelector('.name');
+        if (nameEl) nameEl.textContent = escapeHtml(trimmed);
+        const idx = allContacts.findIndex(c => c.address.toLowerCase() === address.toLowerCase());
+        if (idx !== -1) allContacts[idx].name = trimmed;
+        window.NotificationManager?.showToast(i18next.t('name_updated'), 'success');
+      } else {
+        window.NotificationManager?.showToast(data.error || i18next.t('error'), 'error');
+      }
+    } catch (error) { console.error(error); window.NotificationManager?.showToast(i18next.t('network_error'), 'error'); }
+    finally { btn.disabled = false; btn.classList.remove('btn-loading'); btn.innerHTML = originalText; }
+  }
+
+  async function deleteContact(address, btn) {
+    if (!isValidAddress(address)) return;
+    const confirmed = await showConfirmModal(i18next.t('delete_contact'), i18next.t('confirm_delete_contact'));
+    if (!confirmed) return;
+    btn.disabled = true;
+    btn.classList.add('btn-loading');
+    btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 3a9 9 0 1 0 9 9" /></svg>';
+    try {
+      const res = await secureFetch('/delete_contact', { method: 'POST', body: JSON.stringify({ address }) });
+      if (!res) return;
+      if (res.ok) {
+        const item = btn.closest('.list-item');
+        item?.remove();
+        allContacts = allContacts.filter(c => c.address.toLowerCase() !== address.toLowerCase());
+        window.NotificationManager?.showToast(i18next.t('contact_deleted'), 'success');
+        if (allContacts.length === 0) {
+          $('contactsList').innerHTML = `<div class="empty-state"><div class="icon"></div><p>${i18next.t('no_contacts')}</p><p class="text-muted">${i18next.t('add_contact_hint')}</p></div>`;
+        }
+      } else {
+        const data = await res.json();
+        window.NotificationManager?.showToast(data.error || i18next.t('delete_failed'), 'error');
+      }
+    } catch (error) { console.error(error); window.NotificationManager?.showToast(i18next.t('network_error'), 'error'); }
+    finally { btn.disabled = false; btn.classList.remove('btn-loading'); btn.textContent = 'OK'; }
+  }
+
+  document.addEventListener('DOMContentLoaded', function() {
+    loadContacts();
+    $('contactAddress')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') addContact(); });
+    setTimeout(() => $('contactName')?.focus(), 300);
+    const params = new URLSearchParams(window.location.search);
+    const startWith = params.get('start_with');
+    const startName = params.get('name');
+    if (startWith && isValidAddress(startWith) && startName) {
+      setTimeout(() => startChatWithContact(decodeURIComponent(startWith), decodeURIComponent(startName)), 200);
+    }
+  });
+
+  window.addContact = addContact;
+  window.startChatWithContact = startChatWithContact;
+  window.loadContacts = loadContacts;
+  window.copyAddressFromElement = copyAddressFromElement;
+  window.editContact = editContact;
+  window.deleteContact = deleteContact;
+  window.showConfirmModal = showConfirmModal;
+  window.showPromptModal = showPromptModal;
+
+  // ========== Контекстное меню контакта (ПКМ + долгое нажатие) ==========
+  // Self-contained SVG icon set: contacts.html does not load actions.js, so
+  // relying on window.CTX_ICONS here used to produce ICONLESS menu items.
+  const CTX_ICONS = window.CTX_ICONS || {
+    open:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
+    call:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.4 2.1L8.1 10a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.6 1.9z"/></svg>',
+    edit:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
+    copy:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
+    trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>'
+  };
+
+  function bindContactHold(item, address, name) {
+    if (!window.ContextMenu) return;
+    ContextMenu.bind(item, () => [
+      { icon: CTX_ICONS.open, label: i18next.t('start_chat'), onClick: () => startChatWithContact(address, name) },
+      { icon: CTX_ICONS.call, label: i18next.t('call'), onClick: () => {
+          if (window.CallManager && typeof window.CallManager.makeCall === 'function') {
+            window.CallManager.makeCall(address, false, name);
+          } else {
+            window.NotificationManager?.showToast(i18next.t('calls_not_available'), 'warning');
+          }
+        } },
+      { icon: CTX_ICONS.edit, label: i18next.t('edit_contact'), onClick: () => editContact(address, name, item.querySelector('.actions .btn-icon-oval:nth-child(3)')) },
+      { icon: CTX_ICONS.copy, label: i18next.t('copy_address'), onClick: () => copyAddressToClipboard(address) },
+      { separator: true },
+      { icon: CTX_ICONS.trash, label: i18next.t('delete_contact'), danger: true, onClick: () => deleteContact(address, item.querySelector('.actions .btn-icon-oval.danger')) },
+    ]);
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const mo = new MutationObserver(() => {
+      document.querySelectorAll('#contactsList .list-item').forEach(el => {
+        if (el._ctxBound || !el.dataset.address) return;
+        el._ctxBound = true;
+        const nameEl = el.querySelector('.name');
+        bindContactHold(el, el.dataset.address, nameEl ? nameEl.textContent : '');
+      });
+    });
+    const list = document.getElementById('contactsList');
+    if (list) mo.observe(list, { childList: true });
+  });
+})();
+</script>

@@ -1,0 +1,47 @@
+<dialog class="settings-dialog" id="settingsDialog">
+    <div class="dialog-header">
+      <h2>Настройки</h2>
+      <button class="dialog-close" id="settingsCloseBtn" aria-label="Закрыть">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="dialog-body">
+      <div class="settings-section">
+        <h4>Интерфейс</h4>
+        <div class="dialog-row">
+          <label for="setCompact">Компактный режим</label>
+          <input type="checkbox" id="setCompact">
+        </div>
+        <div class="dialog-row">
+          <label for="setFontSize">Размер текста</label>
+          <select id="setFontSize" class="settings-select">
+            <option value="s">Маленький</option>
+            <option value="m" selected>Средний</option>
+            <option value="l">Большой</option>
+          </select>
+        </div>
+        <div class="dialog-row">
+          <label for="setAutoScroll">Автопрокрутка к новым сообщениям</label>
+          <input type="checkbox" id="setAutoScroll" checked>
+        </div>
+        <div class="dialog-row">
+          <label for="setEnterSends">Отправка по Enter</label>
+          <input type="checkbox" id="setEnterSends" checked>
+        </div>
+      </div>
+      <div class="settings-section">
+        <h4>Данные</h4>
+        <div class="dialog-row">
+          <span class="muted">Экспорт локальных данных</span>
+          <button class="btn-oval" id="exportAllBtn" type="button">Экспорт JSON</button>
+        </div>
+        <div class="dialog-row">
+          <span class="muted">Очистить локальные данные</span>
+          <button class="btn-oval" id="wipeAllBtn" type="button">Очистить</button>
+        </div>
+      </div>
+    </div>
+    <div class="dialog-footer">
+      <button class="btn-primary-oval" id="settingsDoneBtn" type="button">Готово</button>
+    </div>
+  </dialog>

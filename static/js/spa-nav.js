@@ -34,7 +34,9 @@
   const PROTECTED_SRC = [
     'WebSocketClient.js', 'common.js', 'wordlist.js', 'crypto-client.js',
     'Audio_client.js', 'notification-manager.js', 'mnemonic-manager.js',
-    'storage-encryption.js', 'call-manager.js', 'core.js', 'ai-manager.js',
+    'storage-encryption.js', 'call-manager.js', 'core.js',
+    'shared-ui.js', 'ui-enhancements.js', 'skeleton-loader.js',
+    'mobile-viewport.js', 'notification-manager.js',
     'i18n.js', 'qr-manager.js',
     'i18next', 'jsqr', 'qrcode', 'purify'
   ];
@@ -45,7 +47,7 @@
   const PAGE_GUARDS = [
     '_uiLoaded', '_actionsLoaded', '_walletScriptLoaded',
     '_contactsScriptLoaded', '_groupsScriptLoaded', '_profileScriptLoaded',
-    '_loginScriptLoaded'
+    '_loginScriptLoaded', '_chatScriptsInitialized'
   ];
 
   let navigating = false;
@@ -58,92 +60,9 @@
   // самое происходит с window.loadConversations (подгрузка AI-сессий в список).
   // Ниже — точные копии этих обёрток из ai-manager.js.
   // ---------------------------------------------------------------------------
-  function restoreGlobalOverrides() {
-    if (!document.getElementById('aiChatContainer')) return; // не страница чата
-
-    // 1. selectConversation с поддержкой AI-сессий
-    if (!window.selectConversation || window.selectConversation._aiWrapper) return void 0;
-    const orig = window.selectConversation;
-    const wrapped = function (address, name, isGroup) {
-      if (address && address.startsWith('ai_')) {
-        if (window.State) {
-          window.State.currentChatAddress = address;
-          window.State.currentChatIsGroup = false;
-          window.State.currentChatPartnerAddress = '';
-        }
-        const mainContainer = document.getElementById('messagesContainer');
-        const mainInputArea = document.querySelector('.chat-panel .input-area:not(#aiChatContainer .input-area)');
-        const mainChatHeader = document.querySelector('.chat-panel .chat-panel-header:not(#aiChatContainer .chat-panel-header)');
-        const aiContainer = document.getElementById('aiChatContainer');
-        if (mainContainer) mainContainer.style.display = 'none';
-        if (mainInputArea) mainInputArea.style.display = 'none';
-        if (mainChatHeader) mainChatHeader.style.display = 'none';
-        if (aiContainer) {
-          aiContainer.classList.remove('hidden');
-          if (typeof window._initAiChatSession === 'function') {
-            window._initAiChatSession(address);
-          }
-        }
-        const displayName = name || (address.slice(3, 8) + '…');
-        const nameEl = document.getElementById('currentChatName');
-        if (nameEl) nameEl.textContent = '🤖 ' + displayName;
-        const subtitleEl = document.getElementById('chatSubtitle');
-        if (subtitleEl) subtitleEl.textContent = 'AI Assistant';
-        if (typeof window._enableChatControls === 'function') window._enableChatControls();
-        document.querySelectorAll('.conversation-item').forEach(item => item.classList.remove('active'));
-        const activeItem = document.querySelector('.conversation-item[data-address="' + address + '"]');
-        if (activeItem) activeItem.classList.add('active');
-        if (window.innerWidth < 768 && typeof window.showChatPanel === 'function') {
-          window.showChatPanel();
-        }
-        if (typeof window.adjustMessagesPadding === 'function') {
-          setTimeout(window.adjustMessagesPadding, 50);
-        }
-        return;
-      }
-      orig(address, name, isGroup);
-    };
-    wrapped._aiWrapper = true;
-    window.selectConversation = wrapped;
-
-    // 2. loadConversations: после отрисовки бесед подгружаем AI-сессии
-    if (window.loadConversations && !window.loadConversations._aiWrapper) {
-      const origLC = window.loadConversations;
-      const wrappedLC = function () {
-        const result = origLC.apply(this, arguments);
-        setTimeout(() => {
-          if (window.loadAiSessionsIntoConversations) window.loadAiSessionsIntoConversations();
-        }, 50);
-        return result;
-      };
-      wrappedLC._aiWrapper = true;
-      window.loadConversations = wrappedLC;
-    }
-  }
 
   // Постраничная инициализация AI-панели чата — копия DOMContentLoaded-логики
   // ai-manager.js (он глобальный и не перезапускается).
-  function initAiPanel() {
-    if (window.loadAiSessionsIntoConversations) {
-      window.loadAiSessionsIntoConversations();
-    }
-    const headerActions = document.querySelector('.conversations-header .header-actions');
-    if (headerActions && !document.getElementById('newAiChatBtn') && window.createAiSession) {
-      const btn = document.createElement('button');
-      btn.id = 'newAiChatBtn';
-      btn.className = 'btn-icon-oval';
-      btn.title = 'New AI chat';
-      btn.innerHTML = '🤖+';
-      btn.onclick = function () {
-        const id = window.createAiSession();
-        if (window.loadAiSessionsIntoConversations) window.loadAiSessionsIntoConversations();
-        const sessions = window.getAiSessions ? window.getAiSessions() : [];
-        const found = sessions.find(s => s.id === id);
-        window.selectConversation(id, found ? found.name : 'AI Chat', false);
-      };
-      headerActions.appendChild(btn);
-    }
-  }
 
   // Выполняем скрипты распарсенного документа.
   // document-листенеры дедуплицируются по исходнику (защита от двойного
@@ -229,21 +148,34 @@
       // 3. Заменяем контент (innerHTML не выполняет скрипты — это и нужно)
       curContent.innerHTML = newContent.innerHTML;
 
+      // 3a. URL и классы body должны обновиться ДО выполнения скриптов
+      // страницы: chat_scripts читает location.search (start_with) и body.page-chat.
+      if (push) history.pushState({ spa: 1 }, '', target.pathname + target.search);
+      document.body.classList.toggle('page-chat', target.pathname === '/chat');
+      document.body.classList.remove('chat-open');
+      document.body.classList.remove('kb-open');
+      if (target.pathname === '/chat') {
+        window._mobileWantsChat = false;
+      }
+
       // 4. Выполняем скрипты страницы + её инициализацию
       await executeScripts(scripts);
 
       // 5. Восстанавливаем глобальные обёртки ai-manager, затираемые ui.js
-      restoreGlobalOverrides();
 
       // 6. Заголовок и активная вкладка навигации
       if (doc.title) document.title = doc.title;
       document.querySelectorAll('.bottom-nav-item').forEach(a => {
         a.classList.toggle('active', a.getAttribute('href') === target.pathname);
       });
-      document.body.classList.remove('chat-open');
 
       // 7. Переводим свежий контент
       if (window.localizePage) window.localizePage();
+
+      // Notify global modules (ui-enhancements, etc.) about the fresh DOM.
+      try {
+        window.dispatchEvent(new CustomEvent('app:navigated', { detail: { path: target.pathname } }));
+      } catch (e) {}
 
       // 8. Специфика чата: WebSocket уже подключен и onConnect не сработает
       //    повторно — обновляем список бесед, затем (ПОСЛЕ его отрисовки,
@@ -251,12 +183,10 @@
       //    восстанавливаем AI-панель: сессии + кнопку «Новый AI чат».
       if (document.getElementById('conversationsList') && window.loadConversations) {
         Promise.resolve(window.loadConversations()).finally(() => {
-          initAiPanel();
           if (window.adjustMessagesPadding) window.adjustMessagesPadding();
         });
       }
 
-      if (push) history.pushState({ spa: 1 }, '', target.pathname + target.search);
       window.scrollTo(0, 0);
     } catch (e) {
       console.error('[SPA] переход не удался, делаю полную загрузку:', e);
@@ -292,5 +222,5 @@
   // without chat markup, e.g. "Reply" from contacts -> open /chat first).
   window.spaNavigate = function (url) { navigate(url, true); };
 
-  console.log('✅ SPA navigation enabled');
+  console.log('SPA navigation enabled');
 })();

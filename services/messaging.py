@@ -116,9 +116,9 @@ async def get_conversations_list(user_address: str) -> List[Dict[str, Any]]:
                 if last_sender == user_address:
                     status = row.get('last_status', 'sent')
                     if status == 'read':
-                        preview = "✓✓ Прочитано"
+                        preview = "Прочитано"
                     elif status == 'delivered':
-                        preview = "✓✓ Доставлено"
+                        preview = "Доставлено"
                     else:
                         preview = "✓ Отправлено"
                 else:

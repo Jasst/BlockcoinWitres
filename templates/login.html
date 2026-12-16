@@ -1,227 +1,53 @@
 {% extends "base.html" %}
 
-{% block title %}Login — Dark Messenger{% endblock %}
+{% block title %}Login - BiChat{% endblock %}
 
 {% block content %}
-<style>
-  /* === Единая тема из wallet.html === */
-  :root {
-    --glass-bg: rgba(20, 20, 30, 0.6);
-    --glass-border: rgba(255, 255, 255, 0.08);
-    --accent-color: #565d68;
-    --accent-glow: rgba(86, 93, 104, 0.4);
-    --success-color: #4cc38a;
-    --danger-color: #e5544f;
-    --text-main: #eceef1;
-    --text-muted: #a6abb5;
-    --bg-primary: #0d0e11;
-  }
-
-  /* Анимация */
-  @keyframes fadeInUp {
-    from { opacity: 0; transform: translateY(20px); }
-    to { opacity: 1; transform: translateY(0); }
-  }
-
-  .auth-container {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    min-height: 80vh;
-    padding: 20px;
-    animation: fadeInUp 0.6s ease-out;
-  }
-
-  /* Стеклянная карточка — как .glass-card */
-  .auth-card {
-    background: var(--glass-bg);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    border: 1px solid var(--glass-border);
-    border-radius: 24px;
-    padding: 32px 28px;
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
-    transition: transform 0.3s ease, box-shadow 0.3s ease;
-    max-width: 480px;
-    width: 100%;
-  }
-
-  .auth-card:hover {
-    transform: translateY(-3px);
-    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4);
-  }
-
-  .auth-card h1 {
-    color: var(--text-main);
-    font-weight: 700;
-    font-size: 28px;
-    margin-top: 0;
-    margin-bottom: 8px;
-  }
-
-  .subtitle {
-    color: var(--text-muted);
-    font-size: 14px;
-    margin-bottom: 28px;
-  }
-
-  /* Поля ввода — как .input в wallet */
-  .input {
-    background: rgba(0, 0, 0, 0.3);
-    border: 1px solid var(--glass-border);
-    border-radius: 50px;
-    padding: 12px 20px;
-    color: var(--text-main);
-    font-size: 14px;
-    outline: none;
-    transition: border 0.3s;
-    width: 100%;
-    box-sizing: border-box;
-    font-family: inherit;
-  }
-
-  .input:focus {
-    border-color: var(--accent-color);
-  }
-
-  .input-monospace {
-    font-family: monospace;
-    border-radius: 16px; /* для textarea чуть скруглённее, но оставим 50px? лучше 16px для удобства */
-    resize: vertical;
-    min-height: 100px;
-  }
-
-  /* Группы формы */
-  .form-group {
-    margin-bottom: 18px;
-  }
-
-  .form-group label {
-    color: var(--text-muted);
-    font-size: 14px;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    cursor: pointer;
-  }
-
-  .form-group label input[type="checkbox"] {
-    accent-color: var(--accent-color);
-    width: 18px;
-    height: 18px;
-    cursor: pointer;
-  }
-
-  /* Кнопка — как .btn-primary-oval в wallet */
-  .btn-primary-oval {
-    padding: 14px 24px;
-    border-radius: 50px;
-    border: none;
-    font-weight: 700;
-    cursor: pointer;
-    transition: all 0.2s;
-    background: linear-gradient(135deg, var(--accent-color), #565d68);
-    color: white;
-    font-size: 16px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    box-shadow: 0 4px 15px var(--accent-glow);
-  }
-
-  .btn-primary-oval:hover {
-    opacity: 0.9;
-    transform: translateY(-2px);
-    box-shadow: 0 6px 20px var(--accent-glow);
-  }
-
-  .btn-primary-oval:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-    transform: none;
-    box-shadow: none;
-  }
-
-  .full-width {
-    width: 100%;
-  }
-
-  /* Ошибка */
-  .error {
-    color: var(--danger-color);
-    font-weight: 600;
-    margin-top: 5px;
-    font-size: 14px;
-  }
-  .hidden {
-    display: none !important;
-  }
-
-  /* Ссылка в подвале */
-  .auth-footer {
-    margin-top: 24px;
-    text-align: center;
-  }
-
-  .auth-footer a {
-    color: var(--text-muted);
-    text-decoration: none;
-    font-size: 14px;
-    transition: color 0.2s;
-  }
-
-  .auth-footer a:hover {
-    color: var(--text-main);
-    text-decoration: underline;
-  }
-
-  /* Адаптив */
-  @media (max-width: 500px) {
-    .auth-card {
-      padding: 24px 18px;
-    }
-    .auth-card h1 {
-      font-size: 24px;
-    }
-  }
-</style>
-
 <div class="auth-container">
   <div class="auth-card">
-    <h1 data-i18n="login_title">Login</h1>
-    <p class="subtitle" data-i18n="enter_mnemonic">Enter your 24‑word mnemonic phrase</p>
+    <div class="auth-brand">
+      <div class="auth-logo" aria-hidden="true">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+      </div>
+      <h1 class="auth-title" data-i18n="login_title">Login</h1>
+      <p class="auth-subtitle" data-i18n="enter_mnemonic">Enter your 24-word mnemonic phrase to access your account.</p>
+    </div>
 
-    <form id="loginForm" class="auth-form">
+    <form id="loginForm" class="auth-form" autocomplete="off">
       <input type="hidden" id="nonce" value="{{ nonce }}">
+
       <div class="form-group">
-        <textarea id="mnemonic" placeholder="Enter your mnemonic phrase" rows="5" autocomplete="off" autocorrect="off" spellcheck="false" autofocus required class="input input-monospace" data-i18n-placeholder="mnemonic_placeholder"></textarea>
+        <label for="mnemonic" data-i18n="mnemonic_label">Mnemonic phrase</label>
+        <textarea id="mnemonic" class="input input-monospace" rows="4" placeholder="Enter your mnemonic phrase" autocomplete="off" autocorrect="off" spellcheck="false" autofocus required data-i18n-placeholder="mnemonic_placeholder"></textarea>
       </div>
 
       <div class="form-group">
-        <label>
-          <input type="checkbox" id="rememberCheckbox" checked>
-          <span data-i18n="remember_me">Remember me (encrypt and store wallet locally)</span>
+        <label style="display:flex; align-items:center; gap:10px; cursor:pointer; margin:0;">
+          <input type="checkbox" id="rememberCheckbox" checked style="width:18px; height:18px; accent-color:#8a93a1;">
+          <span data-i18n="remember_me">Remember me on this device</span>
         </label>
       </div>
 
       <div id="passwordGroup">
         <div class="form-group">
-          <label data-i18n="encryption_password_required">Encryption password (required if remembering)</label>
+          <label for="password" data-i18n="encryption_password_required">Encryption password</label>
           <input type="password" id="password" class="input" placeholder="Enter password" data-i18n-placeholder="enter_password">
         </div>
         <div class="form-group">
-          <label data-i18n="confirm_password">Confirm password</label>
+          <label for="confirmPassword" data-i18n="confirm_password">Confirm password</label>
           <input type="password" id="confirmPassword" class="input" placeholder="Repeat password" data-i18n-placeholder="repeat_password">
         </div>
       </div>
 
-      <div id="errorMsg" class="hidden error"></div>
-      <button type="submit" class="btn-primary-oval full-width" id="loginBtn" data-i18n="login">Login</button>
+      <div id="errorMsg" class="hidden error" role="alert"></div>
+
+      <div class="auth-actions">
+        <button type="submit" class="btn-primary-oval full-width" id="loginBtn" data-i18n="login">Login</button>
+      </div>
     </form>
 
     <div class="auth-footer">
-      <a href="#" id="backToHomeLink" data-i18n="back_to_home">← Back to Home</a>
+      <a href="#" id="backToHomeLink" data-i18n="back_to_home">Back to home</a>
     </div>
   </div>
 </div>
@@ -254,7 +80,7 @@ if (window._loginScriptLoaded) {
     });
 
     if (!nonce) {
-      error.textContent = i18next.t('no_nonce');
+      error.textContent = (window.i18next && i18next.t) ? i18next.t('no_nonce') : 'Missing nonce. Refresh the page.';
       error.classList.remove('hidden');
       return;
     }
@@ -311,10 +137,10 @@ if (window._loginScriptLoaded) {
         const pubkeyB64 = DarkCrypto._toBase64(compressedPubKey);
 
         const res = await fetch('/login', {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ address, public_key: pubkeyB64, signature: signatureHex, nonce })  // ← добавили nonce
-});
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ address, public_key: pubkeyB64, signature: signatureHex, nonce })
+        });
 
         const data = await res.json();
 

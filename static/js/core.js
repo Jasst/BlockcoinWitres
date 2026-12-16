@@ -18,16 +18,16 @@
             'please_enter_password': 'Please enter password',
             'wrong_password': 'Wrong password',
             'public_key_not_found': 'Public key not found for {address}',
-            'public_key_mismatch': '⚠️ Public key mismatch for {address} — possible MITM!',
+            'public_key_mismatch': 'Public key mismatch for {address} — possible MITM!',
             'no_mnemonic_available': 'No mnemonic available',
             'mnemonic_not_found': 'Mnemonic not found',
-            'no_access': '🔒 No access',
-            'no_sender_pubkey': '🔒 No sender pubkey',
-            'decrypt_error': '🔒 Decrypt error',
-            'new_message_preview': '💬 New message',
-            'read_status': '✓✓ Read',
-            'delivered_status': '✓✓ Delivered',
-            'sent_status': '✓ Sent',
+            'no_access': 'No access',
+            'no_sender_pubkey': 'No sender pubkey',
+            'decrypt_error': 'Decrypt error',
+            'new_message_preview': 'New message',
+            'read_status': 'Read',
+            'delivered_status': 'Delivered',
+            'sent_status': 'Sent',
             'online': 'Online',
             'offline': 'Offline'
         };
@@ -385,11 +385,11 @@
             window.wsClient = new window.WebSocketClient({
                 onMessage: window.handleWebSocketMessage,
                 onConnect: () => {
-                    console.log('✅ WebSocket connected');
+                    console.log('WebSocket connected');
                     if (window.loadConversations) window.loadConversations();
                     window.handlePendingCall();
                 },
-                onDisconnect: () => console.warn('⚠️ WebSocket disconnected'),
+                onDisconnect: () => console.warn('WebSocket disconnected'),
                 onError: (err) => console.error('WebSocket error:', err)
             });
             window.wsClient.setAuth(address, signatureHex, nonce);
@@ -571,16 +571,54 @@
             const decrypted = await processMessageDecryption(data);
             const chatId = decrypted.chatId;
 
-            if (decrypted?.id) {
-                window.addMessageToCache(chatId, decrypted, 'end');
-            }
+            if (!decrypted?.id) return;
+            window.addMessageToCache(chatId, decrypted, 'end');
 
             if (!decrypted.is_mine) {
                 fetch(`/message/${decrypted.id}/delivered`, { method: 'POST' }).catch(() => {});
             }
 
-            if (window.onNewMessageReceived) {
+            const isCurrent = !!State.currentChatAddress && (
+                State.currentChatAddress === chatId ||
+                (!decrypted.isGroup && (
+                    decrypted.sender === State.currentChatAddress ||
+                    decrypted.recipient === State.currentChatAddress
+                ))
+            );
+
+            if (!isCurrent) {
+                let existingItem = null;
+                document.querySelectorAll('.conversation-item').forEach(el => {
+                    if (el.dataset.address === String(chatId)) existingItem = el;
+                });
+                if (!existingItem) {
+                    if (window.loadConversations) window.loadConversations();
+                } else {
+                    if (window.updateConversationPreview) {
+                        window.updateConversationPreview(chatId, decrypted.preview || t('new_message_preview'));
+                    }
+                    if (window.moveConversationToTop) window.moveConversationToTop(chatId);
+                }
+            }
+
+            if (isCurrent && window.onNewMessageReceived) {
                 window.onNewMessageReceived(decrypted);
+            }
+
+            if (window.NotificationManager) {
+                const previewText = (decrypted.content && !decrypted.content.startsWith('{'))
+                    ? decrypted.content.slice(0, 80)
+                    : (decrypted.fileUrl ? 'File' : 'New message');
+                window.NotificationManager.handleIncomingMessage?.({
+                    sender: decrypted.sender,
+                    sender_name: decrypted.sender_name,
+                    chatId: chatId,
+                    isGroup: !!(decrypted.isGroup || decrypted.group_id),
+                    content: previewText,
+                    preview: previewText,
+                    timestamp: decrypted.timestamp * 1000,
+                    messageId: decrypted.id
+                });
             }
             return;
         }
@@ -608,7 +646,7 @@
                 if (window.updateStatusIcon) window.updateStatusIcon(msgDiv, data.status);
                 const chatId = State.currentChatAddress;
                 const cached = window.getCachedMessages ? window.getCachedMessages(chatId) : [];
-                const cachedMsg = cached.find(m => m.id === data.message_id);
+                const cachedMsg = cached.find(m => String(m.id) === String(data.message_id));
                 if (cachedMsg) cachedMsg.status = data.status;
             }
             return;
@@ -678,7 +716,7 @@
         if (window.NotificationManager) {
             const previewText = (decrypted.content && !decrypted.content.startsWith('{'))
                 ? decrypted.content.slice(0, 80)
-                : (decrypted.fileUrl ? '📎 File' : '💬 New message');
+                : (decrypted.fileUrl ? 'File' : 'New message');
             window.NotificationManager.handleIncomingMessage?.({
                 sender: decrypted.sender,
                 sender_name: decrypted.sender_name,
@@ -820,7 +858,7 @@
                         body: JSON.stringify(subscription)
                     });
                     if (res.ok) {
-                        console.log('Push: existing subscription refreshed on server ✓');
+                        console.log('Push: existing subscription refreshed on server');
                     } else {
                         console.error('Push: server rejected existing subscription', res.status);
                         await subscription.unsubscribe();
@@ -850,7 +888,7 @@
             });
 
             if (res.ok) {
-                console.log('Push: subscription synced with server ✓');
+                console.log('Push: subscription synced with server');
             } else {
                 console.error('Push: server rejected subscription', res.status);
             }

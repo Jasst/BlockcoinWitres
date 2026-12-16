@@ -37,11 +37,11 @@
       'camera_busy': 'Camera is busy',
       'camera_settings_not_supported': 'Camera settings not supported',
       'camera_not_responding': 'Camera not responding',
-      'address_scanned': '✓ Address scanned',
-      'not_valid_address': '⚠️ Not a valid address format',
-      'scanned_adding_contact': '✓ Scanned! Adding contact...',
+      'address_scanned': 'Address scanned',
+      'not_valid_address': 'Not a valid address format',
+      'scanned_adding_contact': 'Scanned! Adding contact...',
       'scan_complete_manual_add': 'Scan complete. Please click "Add" manually.',
-      'address_scanned_start_chat': '✓ Address scanned! Click "Start Chat" to begin',
+      'address_scanned_start_chat': 'Address scanned! Click "Start Chat" to begin',
       'cancel': 'Cancel',
       'confirm': 'Confirm',
       'ok': 'OK'
@@ -368,7 +368,7 @@ window.showConfirmModal = function(title, message) {
                 <div class="modal" style="max-width: 400px;">
                     <header class="modal-header">
                         <h3>${Utils.escapeHtml(title)}</h3>
-                        <button class="modal-close" data-close>&times;</button>
+                        <button class="modal-close" data-close aria-label="Close"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
                     </header>
                     <div class="modal-body">
                         <p>${Utils.escapeHtml(message)}</p>
@@ -405,7 +405,7 @@ window.showPromptModal = function(title, placeholder, defaultValue = '') {
                 <div class="modal" style="max-width: 400px;">
                     <header class="modal-header">
                         <h3>${Utils.escapeHtml(title)}</h3>
-                        <button class="modal-close" data-close>&times;</button>
+                        <button class="modal-close" data-close aria-label="Close"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
                     </header>
                     <div class="modal-body">
                         <input type="text" id="prompt-input-${modalId}" class="input"

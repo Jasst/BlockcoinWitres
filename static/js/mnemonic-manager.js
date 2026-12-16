@@ -66,7 +66,7 @@ if (typeof window.MnemonicManager !== 'undefined') {
           // ✅ Сбрасываем глобальный флаг
           window.modalOpen = false;
         }
-        window.NotificationManager?.showToast('🧹 Mnemonic cleared from memory', 'success');
+        window.NotificationManager?.showToast('Mnemonic cleared from memory', 'success');
       },
 
       // ✅ ИСПРАВЛЕНО: надёжное копирование с фолбэком
@@ -81,7 +81,7 @@ if (typeof window.MnemonicManager !== 'undefined') {
             return await Utils.copyToClipboard(this._mnemonic, onSuccess, onError);
           }
 
-          console.log('📋 Using fallback clipboard method');
+          console.log('Using fallback clipboard method');
           const text = this._mnemonic;
 
           if (navigator.clipboard?.writeText) {
@@ -107,7 +107,7 @@ if (typeof window.MnemonicManager !== 'undefined') {
             throw new Error('execCommand failed');
           }
         } catch (e) {
-          console.error('❌ Copy failed:', e);
+          console.error('Copy failed:', e);
           onError?.(e.message || 'Copy failed');
           window.NotificationManager?.showToast('Copy failed: ' + e.message, 'error');
           return false;
@@ -168,6 +168,6 @@ if (typeof window.MnemonicManager !== 'undefined') {
     };
 
     window.MnemonicManager = MnemonicManager;
-    console.log('✅ MnemonicManager loaded');
+    console.log('MnemonicManager loaded');
   })();
 }

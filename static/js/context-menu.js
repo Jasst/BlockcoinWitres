@@ -8,6 +8,7 @@
 
     const HOLD_MS = 450;          // длительность долгого нажатия
     const MOVE_TOLERANCE = 12;    // пикселей до — считаем свайпом, а не нажатием
+    const HAS_POINTER = typeof window.PointerEvent === 'function';
 
     let activeMenu = null;        // { el, cleanup }
     // Per-element hold state (a single global timer broke the menu when two
@@ -37,27 +38,50 @@
 
     function closeMenu() {
         if (!activeMenu) return;
-        const { el, target } = activeMenu;
-        if (target) target.classList.remove('ctx-target-active');
-        if (typeof activeMenu.cleanup === 'function') activeMenu.cleanup();
-        el.classList.remove('active');
-        // лёгкая анимация закрытия
-        setTimeout(() => el.remove(), 140);
+        const { el, target, cleanup } = activeMenu;
         activeMenu = null;
+        if (target) target.classList.remove('ctx-target-active');
+        if (typeof cleanup === 'function') { try { cleanup(); } catch (e) {} }
+        el.classList.remove('active', 'ctx-visible');
+        el.classList.add('ctx-closing');
+        // лёгкая анимация закрытия
+        setTimeout(() => el.remove(), 160);
         document.removeEventListener('pointerdown', onDocPointerDown, true);
+        document.removeEventListener('touchstart', onDocTouchStart, true);
     }
 
     function onDocPointerDown(e) {
         if (activeMenu && !e.target.closest('.ctx-menu')) closeMenu();
     }
+    function onDocTouchStart(e) {
+        if (activeMenu && !e.target.closest('.ctx-menu')) closeMenu();
+    }
 
     function positionMenu(menu, x, y) {
-        menu.style.left = x + 'px';
-        menu.style.top = y + 'px';
+        // Use visual viewport rect so the menu isn't hidden behind the iOS
+        // keyboard / browser chrome when the visual viewport is offset.
+        const vv = window.visualViewport;
+        const offsetLeft = vv ? vv.offsetLeft : 0;
+        const offsetTop = vv ? vv.offsetTop : 0;
+        const vw = vv ? vv.width : window.innerWidth;
+        const vh = vv ? vv.height : window.innerHeight;
+        const margin = 8;
+        const localX = x - offsetLeft;
+        const localY = y - offsetTop;
+
+        menu.style.left = localX + 'px';
+        menu.style.top = localY + 'px';
+        menu.style.maxHeight = Math.max(120, vh - margin * 2) + 'px';
         const rect = menu.getBoundingClientRect();
-        const vw = window.innerWidth, vh = window.innerHeight;
-        if (rect.right > vw - 8)  menu.style.left = Math.max(8, x - rect.width) + 'px';
-        if (rect.bottom > vh - 8) menu.style.top = Math.max(8, y - rect.height) + 'px';
+        let finalLeft = localX;
+        let finalTop = localY;
+        if (rect.right > vw - margin) finalLeft = Math.max(margin, vw - rect.width - margin);
+        if (rect.bottom > vh - margin) finalTop = Math.max(margin, vh - rect.height - margin);
+        // If still overflowing the top, clamp to margin.
+        if (finalTop < margin) finalTop = margin;
+        if (finalLeft < margin) finalLeft = margin;
+        menu.style.left = finalLeft + 'px';
+        menu.style.top = finalTop + 'px';
     }
 
     // ---------- Мобильный жест: свайп в сторону открывает меню ----------
@@ -83,8 +107,12 @@
             if (!locked && (Math.abs(x) > LOCK || Math.abs(y) > LOCK)) {
                 locked = true;
                 horizontal = Math.abs(x) > Math.abs(y) * 1.5;
+                if (!horizontal) active = false;
+                // Any real movement is a scroll/swipe, not a long press.
+                const s = holdState.get(el);
+                if (s && s.timer) { clearTimeout(s.timer); s.timer = null; }
             }
-            if (locked && horizontal) {
+            if (locked && horizontal && active) {
                 dx = x;
                 // лёгкое «подтягивание» карточки за пальцем, максимум 90px
                 el.style.transition = 'none';
@@ -105,6 +133,7 @@
             if (!doOpen) return;
             // Клик, который браузер пришлёт после свайпа, не должен открыть чат
             holdFired = true;
+            suppressClickUntil = Date.now() + 400;
             haptic(12);
             const items = buildItems(el, { x: sx, y: sy });
             if (items) ContextMenu.open(items, { x: sx, y: sy }, { target: el });
@@ -121,9 +150,10 @@
          */
         open(items, anchor, opts = {}) {
             closeMenu();
+            try { window.getSelection && window.getSelection().removeAllRanges(); } catch (e) {}
 
             const menu = document.createElement('div');
-            menu.className = 'ctx-menu active';
+            menu.className = 'ctx-menu';
             menu.setAttribute('role', 'menu');
 
             if (Array.isArray(items)) {
@@ -183,12 +213,15 @@
             if (opts.target) opts.target.classList.add('ctx-target-active');
 
             // Esc закрывает меню
-            const onKey = (e) => { if (e.key === 'Escape') closeMenu(); };
+            const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); closeMenu(); } };
             document.addEventListener('keydown', onKey);
             activeMenu.cleanup = () => document.removeEventListener('keydown', onKey);
 
-            requestAnimationFrame(() => menu.classList.add('ctx-visible'));
+            requestAnimationFrame(() => {
+                menu.classList.add('active', 'ctx-visible');
+            });
             document.addEventListener('pointerdown', onDocPointerDown, true);
+            if (!HAS_POINTER) document.addEventListener('touchstart', onDocTouchStart, true);
             return menu;
         },
         close: closeMenu,
@@ -200,16 +233,18 @@
          */
         bind(el, buildItems, opts = {}) {
             el.addEventListener('contextmenu', (e) => {
-                if (Date.now() < suppressClickUntil) return;
+                // Always stop the native menu and stop bubbling so the global
+                // document contextmenu listener can't immediately close ours.
                 e.preventDefault();
                 e.stopPropagation();
+                if (Date.now() < suppressClickUntil || activeMenu) return;
                 haptic(8);
                 const items = buildItems(el, { x: e.clientX, y: e.clientY });
                 if (items) this.open(items, { x: e.clientX, y: e.clientY }, { target: el });
             }, { passive: false });
 
-            // --- Long press: Pointer Events first, touch/mouse fallbacks for
-            // older mobile browsers where pointer events are unreliable. ---
+            // --- Long press: Pointer Events first, touch fallbacks only when
+            // pointer events are unavailable (avoids double startHold). ---
             function getState() {
                 let s = holdState.get(el);
                 if (!s) { s = { timer: null, x: 0, y: 0 }; holdState.set(el, s); }
@@ -228,8 +263,9 @@
                     const items = buildItems(el, { x: s.x, y: s.y });
                     if (!items) return;
                     haptic(15);
-                    suppressClickUntil = Date.now() + 700;
+                    suppressClickUntil = Date.now() + 900;
                     holdFired = true;
+                    try { window.getSelection && window.getSelection().removeAllRanges(); } catch (e) {}
                     // подсветка-«отклик»: цель слегка сжимается перед появлением меню
                     el.classList.add('ctx-press');
                     setTimeout(() => el.classList.remove('ctx-press'), 200);
@@ -246,38 +282,37 @@
                 return false;
             }
 
-            el.addEventListener('pointerdown', (e) => {
-                if (e.pointerType === 'mouse' && e.button !== 0) return; // правый клик обрабатывается выше
-                if (e.target.closest('button, a, input, textarea, select, audio, .no-hold')) return;
-                startHold(e.clientX, e.clientY);
-            });
-            el.addEventListener('pointermove', (e) => { movedTooFar(e.clientX, e.clientY); });
-            el.addEventListener('pointerup', cancelHold);
-            el.addEventListener('pointercancel', cancelHold);
-
-            // Fallbacks (iOS Safari <13 / old Android WebView): touch events
-            el.addEventListener('touchstart', (e) => {
-                if (e.target.closest('button, a, input, textarea, select, audio, .no-hold')) return;
-                const t0 = e.touches[0];
-                if (!t0) return;
-                startHold(t0.clientX, t0.clientY);
-            }, { passive: true });
-            el.addEventListener('touchmove', (e) => {
-                const t0 = e.touches[0];
-                if (t0) movedTooFar(t0.clientX, t0.clientY);
-            }, { passive: true });
-            el.addEventListener('touchend', cancelHold);
-            el.addEventListener('touchcancel', cancelHold);
+            if (HAS_POINTER) {
+                el.addEventListener('pointerdown', (e) => {
+                    if (e.pointerType === 'mouse' && e.button !== 0) return; // правый клик обрабатывается выше
+                    if (e.target.closest('button, a, input, textarea, select, audio, .no-hold')) return;
+                    startHold(e.clientX, e.clientY);
+                });
+                el.addEventListener('pointermove', (e) => {
+                    if (e.pointerType === 'mouse') return;
+                    movedTooFar(e.clientX, e.clientY);
+                }, { passive: true });
+                el.addEventListener('pointerup', cancelHold, { passive: true });
+                el.addEventListener('pointercancel', cancelHold, { passive: true });
+                el.addEventListener('pointerleave', cancelHold, { passive: true });
+            } else {
+                // Fallbacks (iOS Safari <13 / old Android WebView)
+                el.addEventListener('touchstart', (e) => {
+                    if (e.target.closest('button, a, input, textarea, select, audio, .no-hold')) return;
+                    const t0 = e.touches[0];
+                    if (!t0) return;
+                    startHold(t0.clientX, t0.clientY);
+                }, { passive: true });
+                el.addEventListener('touchmove', (e) => {
+                    const t0 = e.touches[0];
+                    if (t0) movedTooFar(t0.clientX, t0.clientY);
+                }, { passive: true });
+                el.addEventListener('touchend', cancelHold, { passive: true });
+                el.addEventListener('touchcancel', cancelHold, { passive: true });
+            }
 
             // если тач-скролл начался — отменяем таймер
             el.addEventListener('scroll', cancelHold, { capture: true, passive: true });
-
-            // Android long-press produces a NATIVE contextmenu event ~600ms
-            // after touchstart; our custom menu already opened at HOLD_MS.
-            // Without this suppression both menus would stack on screen.
-            el.addEventListener('contextmenu', (e) => {
-                if (Date.now() < suppressClickUntil || activeMenu) e.preventDefault();
-            });
 
             // Свайп — только на сенсорных устройствах
             const coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
@@ -291,12 +326,13 @@
     // Касание вне открытого меню только закрывает его: клик под ним гасим.
     // Новое касание сбрасывает флаг, поэтому «лишний» клик не съест следующий тап.
     function armClickGuard(e) {
+        if (e.target && e.target.closest && e.target.closest('.ctx-menu')) return;
         holdFired = !!(activeMenu && !e.target.closest('.ctx-menu'));
     }
     document.addEventListener('pointerdown', armClickGuard, true);
-    document.addEventListener('touchstart', armClickGuard, { capture: true, passive: true });
+    if (!HAS_POINTER) document.addEventListener('touchstart', armClickGuard, { capture: true, passive: true });
     document.addEventListener('click', (e) => {
-        const inMenu = !!e.target.closest('.ctx-menu');
+        const inMenu = !!(e.target && e.target.closest && e.target.closest('.ctx-menu'));
         if (!inMenu && holdFired) {
             holdFired = false;
             e.preventDefault();
@@ -305,7 +341,20 @@
         }
         if (activeMenu && !inMenu) closeMenu();
     }, true);
-    // Safety net: any native context menu opened on a bound element (e.g. text
-    // selection bubble on some Android keyboards) closes our custom menu too.
-    document.addEventListener('contextmenu', () => { if (activeMenu) closeMenu(); });
+    // Safety net: a native context menu that wasn't handled by a bound element
+    // closes our custom menu. Ignore events already handled (defaultPrevented).
+    document.addEventListener('contextmenu', (e) => {
+        if (e.defaultPrevented) return;
+        if (activeMenu) closeMenu();
+    });
+
+    // While a custom context menu is open, block accidental text selection
+    // (mobile long-press can select message text before/around menu open).
+    document.addEventListener('selectstart', (e) => {
+        if (!activeMenu) return;
+        const t = e.target;
+        const tag = ((t && t.tagName) || '').toLowerCase();
+        if (tag === 'input' || tag === 'textarea' || (t && t.isContentEditable)) return;
+        e.preventDefault();
+    });
 })();

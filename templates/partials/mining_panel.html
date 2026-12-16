@@ -1,0 +1,23 @@
+<!-- Майнинг -->
+    <div class="glass-card mining-card" id="miningCard">
+      <div class="mining-header">
+        <div class="mining-title" data-i18n="mining_title">Mining</div>
+        <div class="mining-badge" id="miningBadge">
+          <span class="pulse-dot"></span>
+          <span id="miningBadgeText" data-i18n="mining_waiting">Waiting</span>
+        </div>
+      </div>
+
+      <div id="miningStatus" class="text-muted" style="font-size: 13px; margin-bottom: 10px; min-height: 18px;" data-i18n="mining_click_to_start">Click the button to start</div>
+
+      <div id="miningProgress" class="hidden mining-progress-bar">
+        <div class="mining-progress-bar-fill"></div>
+      </div>
+
+      <div class="mining-actions">
+        <button id="startMiningBtn" class="btn-mine start" onclick="startMining()" data-i18n="start_mining_btn">Start Mining</button>
+        <button id="stopMiningBtn" class="btn-mine stop hidden" onclick="stopMining()" data-i18n="stop_mining_btn">
+          <img src="/static/icons/EndCall.png" width="16" height="16" alt="Stop" style="filter: invert(1);"> Stop
+        </button>
+      </div>
+    </div>
