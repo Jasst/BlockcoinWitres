@@ -1,0 +1,67 @@
+<!-- New chat modal -->
+<div id="newChatModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-label="New chat">
+  <div class="modal">
+    <header class="modal-header">
+      <h3 data-i18n="start_new_chat">New chat</h3>
+      <button class="modal-close" type="button" onclick="closeNewChatModal()" aria-label="Close">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </header>
+    <div class="modal-body">
+      <p class="modal-hint" data-i18n="new_chat_hint">Select a contact or enter an address to start a conversation.</p>
+
+      <div class="form-group">
+        <label class="form-label" for="newChatSelect" data-i18n="select_from_contacts">Contact</label>
+        <select id="newChatSelect" class="input">
+          <option value="" data-i18n="select_contact_placeholder">Select a contact</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="newChatAddress" data-i18n="or_enter_address">Address</label>
+        <input type="text" id="newChatAddress" class="input input-monospace" placeholder="64-character hex address" maxlength="64" autocomplete="off">
+      </div>
+
+      <div class="modal-divider"><span data-i18n="or">or</span></div>
+
+      <div class="text-center">
+        <button class="btn-oval" type="button" onclick="QRManager.openForChat()">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/></svg>
+          <span data-i18n="scan_qr">Scan QR</span>
+        </button>
+
+        <div id="qrScannerContainerModal" class="qr-scanner-container hidden">
+          <div class="qr-video-wrapper">
+            <video id="qrVideoModal" playsinline autoplay muted disablepictureinpicture></video>
+            <div class="qr-frame"></div>
+          </div>
+          <p class="text-muted" style="margin: 12px 0 8px;" data-i18n="scan_qr_hint">Point the camera at a QR code</p>
+          <div id="scanResultModal" class="scan-result hidden"></div>
+          <button class="btn-oval" type="button" onclick="QRManager.closeScanner()" data-i18n="cancel">Cancel</button>
+        </div>
+      </div>
+    </div>
+    <footer class="modal-footer">
+      <button class="btn-oval" type="button" onclick="closeNewChatModal()" data-i18n="cancel">Cancel</button>
+      <button class="btn-primary-oval" id="startNewChatBtn" type="button" onclick="startNewChat()" data-i18n="start_chat">Start chat</button>
+    </footer>
+  </div>
+</div>
+
+<!-- Image modal -->
+<div id="imageModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-label="Image preview">
+  <div class="modal image-modal" style="max-width: min(960px, calc(100vw - 32px)); width: auto;">
+    <div class="modal-header">
+      <h3 data-i18n="image">Image</h3>
+      <button class="modal-close" type="button" onclick="closeImageModal()" aria-label="Close">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="modal-body" style="text-align:center;">
+      <img id="modalImage" src="" alt="Image" style="max-width:100%; max-height:72vh; border-radius:12px; object-fit:contain; margin: 0 auto;">
+      <div style="margin-top:16px;">
+        <button class="btn-primary-oval" id="downloadImageBtn" type="button" data-i18n="download">Download</button>
+      </div>
+    </div>
+  </div>
+</div>

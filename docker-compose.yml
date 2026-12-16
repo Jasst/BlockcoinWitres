@@ -1,7 +1,7 @@
 services:
   nginx:
     image: nginx:stable-alpine
-    container_name: dark-nginx
+    container_name: Dark-nginx
     ports:
       - "80:80"
       - "443:443"
@@ -20,7 +20,7 @@ services:
 
   coturn:
     image: coturn/coturn:latest
-    container_name: dark-coturn
+    container_name: Dark-coturn
     ports:
       - "3479:3479"
       - "3479:3479/udp"
@@ -34,7 +34,7 @@ services:
 
   db:
     image: postgres:17-alpine
-    container_name: dark-postgres
+    container_name: Dark-postgres
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: zXCV123zXCV

@@ -1,0 +1,209 @@
+<script>window.process = window.process || { env: {} };</script>
+<script src="{{ url_for('static', path='js/context-menu.js') }}"></script>
+<script src="{{ url_for('static', path='js/ui.js') }}"></script>
+<script src="{{ url_for('static', path='js/actions.js') }}"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+<script>
+(function() {
+  // Runs once per /chat visit (spa-nav resets this flag before re-executing).
+  if (window._chatScriptsInitialized) return;
+  window._chatScriptsInitialized = true;
+
+  const isMobile = () => window.innerWidth <= 820;
+  // Desired mobile panel state survives breakpoint changes (rotation),
+  // but not keyboard-driven resizes.
+  if (!document.body.classList.contains('chat-open')) window._mobileWantsChat = false;
+
+  function ensurePanelRefs() {
+    return {
+      conversationsPanel: document.getElementById('conversationsPanel'),
+      chatPanel: document.getElementById('chatPanel')
+    };
+  }
+
+  window.showConversationsList = function() {
+    window._mobileWantsChat = false;
+    document.body.classList.remove('chat-open');
+    document.body.classList.remove('kb-open');
+    const { conversationsPanel, chatPanel } = ensurePanelRefs();
+    if (conversationsPanel) conversationsPanel.style.display = '';
+    if (chatPanel) chatPanel.style.display = '';
+  };
+
+  window.showChatPanel = function() {
+    if (!isMobile()) return;
+    window._mobileWantsChat = true;
+    document.body.classList.add('chat-open');
+    const { conversationsPanel, chatPanel } = ensurePanelRefs();
+    if (conversationsPanel) conversationsPanel.style.display = '';
+    if (chatPanel) chatPanel.style.display = '';
+  };
+
+  // Single wrapper around the freshly assigned ui.js selectConversation.
+  const originalSelect = window.selectConversation;
+  if (originalSelect && !originalSelect._chatMobileWrapped) {
+    const wrappedSelect = function(address, name, isGroup) {
+      if (address) {
+        window._mobileWantsChat = true;
+        if (isMobile()) document.body.classList.add('chat-open');
+      }
+      return originalSelect.apply(this, arguments);
+    };
+    wrappedSelect._chatMobileWrapped = true;
+    window.selectConversation = wrappedSelect;
+  }
+
+  // Breakpoint-only listener: Android/iOS keyboards resize the viewport
+  // without crossing the 820px breakpoint, so this never yanks the user
+  // out of the chat list into an open chat while typing in search.
+  if (!window._chatMqBound) {
+    window._chatMqBound = true;
+    const mq = window.matchMedia('(max-width: 820px)');
+    const onBreakpointChange = (e) => {
+      document.body.classList.remove('kb-open');
+      if (!e.matches) {
+        // Desktop layout shows both panels; keep the desired mobile state so
+        // rotating back to portrait returns to the open conversation.
+        document.body.classList.remove('chat-open');
+      } else if (window._mobileWantsChat && window.State && window.State.currentChatAddress) {
+        document.body.classList.add('chat-open');
+      } else {
+        document.body.classList.remove('chat-open');
+      }
+    };
+    if (mq.addEventListener) mq.addEventListener('change', onBreakpointChange);
+    else if (mq.addListener) mq.addListener(onBreakpointChange);
+
+    // Persistent delegated handlers (survive SPA content replacement).
+    document.addEventListener('click', (e) => {
+      const back = e.target.closest('#backToConversationsBtn');
+      if (back) {
+        if (isMobile()) window.showConversationsList();
+        return;
+      }
+      // Close modal overlays on backdrop click
+      const overlay = e.target.classList && e.target.classList.contains('modal-overlay') ? e.target : null;
+      if (overlay) {
+        if (overlay.id === 'callModal' || overlay.id === 'incomingCallModal') return;
+        if (overlay.id === 'newChatModal' && typeof window.closeNewChatModal === 'function') return window.closeNewChatModal();
+        if (overlay.id === 'imageModal' && typeof window.closeImageModal === 'function') return window.closeImageModal();
+        overlay.classList.add('hidden');
+        return;
+      }
+      // Chat header menu toggle/outside close
+      const menuBtn = e.target.closest('#chatMenuBtn');
+      const menu = document.getElementById('chatMenu');
+      if (!menu) return;
+      if (menuBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const open = menu.classList.toggle('open');
+        menuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        menu.setAttribute('aria-hidden', open ? 'false' : 'true');
+        return;
+      }
+      if (!menu.classList.contains('open')) return;
+      const item = e.target.closest('#chatMenu button');
+      if (item && !item.disabled) {
+        menu.classList.remove('open');
+        const btn = document.getElementById('chatMenuBtn');
+        if (btn) { btn.setAttribute('aria-expanded', 'false'); }
+        menu.setAttribute('aria-hidden', 'true');
+        return;
+      }
+      if (!e.target.closest('.chat-menu-wrap')) {
+        menu.classList.remove('open');
+        const btn = document.getElementById('chatMenuBtn');
+        if (btn) { btn.setAttribute('aria-expanded', 'false'); }
+        menu.setAttribute('aria-hidden', 'true');
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        const menu = document.getElementById('chatMenu');
+        if (menu && menu.classList.contains('open')) {
+          menu.classList.remove('open');
+          const btn = document.getElementById('chatMenuBtn');
+          if (btn) btn.setAttribute('aria-expanded', 'false');
+          menu.setAttribute('aria-hidden', 'true');
+        }
+        const openOverlay = Array.from(document.querySelectorAll('.modal-overlay'))
+          .find(o => !o.classList.contains('hidden') && o.id !== 'callModal' && o.id !== 'incomingCallModal');
+        if (openOverlay) {
+          if (openOverlay.id === 'newChatModal' && typeof window.closeNewChatModal === 'function') return window.closeNewChatModal();
+          if (openOverlay.id === 'imageModal' && typeof window.closeImageModal === 'function') return window.closeImageModal();
+          openOverlay.classList.add('hidden');
+        }
+      }
+    });
+  }
+
+  // Initial layout for mobile: no chat open unless start_with will open one.
+  if (isMobile() && !window.location.search.includes('start_with')) {
+    window.showConversationsList();
+  }
+})();
+</script>
+
+<script>
+(function() {
+  // Per-visit initialization: timers / observers reference fresh DOM.
+  function onChatReady() {
+    const urlParams = new URLSearchParams(window.location.search);
+    const startWith = urlParams.get('start_with');
+    const startName = urlParams.get('name');
+    if (startWith) {
+      const trySelect = (attempt = 1) => {
+        if (typeof window.selectConversation === 'function') {
+          window.selectConversation(
+            startWith,
+            startName || (startWith.startsWith('group:') ? 'Group' : startWith.slice(0, 10) + '…'),
+            startWith.startsWith('group:')
+          );
+        } else if (attempt <= 3) {
+          setTimeout(() => trySelect(attempt + 1), 500);
+        }
+      };
+      setTimeout(() => trySelect(), 150);
+    }
+
+    if (window.CallManager && typeof window.CallManager.init === 'function' && !window.CallManager._initialized) {
+      window.CallManager.init().then(() => { window.CallManager._initialized = true; });
+    }
+
+    syncChatHeaderHeight();
+  }
+
+  function syncChatHeaderHeight() {
+    const panel = document.getElementById('chatPanel');
+    const mainHeader = panel ? panel.querySelector('.chat-panel-header') : null;
+    if (!panel) return;
+    const apply = () => {
+      const p = document.getElementById('chatPanel');
+      const h = p ? p.querySelector('.chat-panel-header') : null;
+      if (p) p.style.setProperty('--chat-header-h', Math.round(h ? h.offsetHeight : 64) + 'px');
+    };
+    apply();
+    if (window._chatHeaderRO) { try { window._chatHeaderRO.disconnect(); } catch (e) {} }
+    if (window.ResizeObserver && mainHeader) {
+      window._chatHeaderRO = new ResizeObserver(apply);
+      window._chatHeaderRO.observe(mainHeader);
+    }
+    if (!window._chatHeaderResizeBound) {
+      window._chatHeaderResizeBound = true;
+      window.addEventListener('resize', apply, { passive: true });
+      window.addEventListener('orientationchange', () => setTimeout(apply, 250), { passive: true });
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', onChatReady);
+  } else {
+    onChatReady();
+  }
+})();
+</script>

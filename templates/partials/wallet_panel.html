@@ -1,0 +1,219 @@
+<div class="wallet-wrapper">
+
+  <!-- HERO СЕКЦИЯ: Баланс и Майнинг -->
+  <div class="hero-grid">
+    <!-- Баланс -->
+    <div class="glass-card balance-card">
+      <div class="balance-title" data-i18n="general_balance">Total Balance</div>
+      <h1 class="balance-amount" id="balanceDisplay">0.000000</h1>
+      <div class="balance-coin" data-i18n="coin_name">BlockCoin</div>
+
+      <div class="balance-sub">
+        <div class="balance-sub-row" id="stakedInfo" style="display:none;">
+          <span data-i18n="staked_label">Staked:</span>
+          <span id="stakedDisplay">0.000000</span>
+        </div>
+        <div class="balance-sub-row">
+          <span data-i18n="network_status_label">Network:</span>
+          <span style="color: var(--success-color); display:inline-flex; align-items:center; gap:6px;" data-i18n="network_connected"><span style="width:8px;height:8px;border-radius:50%;background:currentColor;display:inline-block;"></span>Connected</span>
+        </div>
+      </div>
+    </div>
+{% include "partials/mining_panel.html" %}
+
+  </div>
+
+  <!-- ВКЛАДКИ -->
+  <div class="tabs-nav">
+    <button class="tab-btn active" onclick="switchTab('tab-stake')" data-i18n="staking_tab">Staking</button>
+    <button class="tab-btn" onclick="switchTab('tab-transfer')" data-i18n="transfer_tab">Transfers</button>
+    <button class="tab-btn" onclick="switchTab('tab-history')" data-i18n="history_tab">History</button>
+    <button class="tab-btn" onclick="switchTab('tab-network')" data-i18n="network_tab">Network</button>
+  </div>
+
+  <!-- Вкладка: Стейкинг -->
+  <div id="tab-stake" class="tab-content active">
+    <div class="glass-card">
+      <h3 style="margin-top:0;" data-i18n="stake_management">Stake Management</h3>
+      <div id="stakingInfo" class="text-muted" style="margin-bottom: 20px;" data-i18n="loading_staking_info">Loading staking info...</div>
+
+      <div class="form-row">
+        <input type="number" id="stakeAmount" class="input" placeholder="Amount" step="0.000001" data-i18n-placeholder="amount_placeholder">
+        <button class="btn-action" onclick="stake()" data-i18n="stake_btn">Stake</button>
+        <button class="btn-action outline" onclick="unstake()" data-i18n="unstake_btn">Unstake</button>
+      </div>
+      <div id="stakeResult" class="hidden text-muted" style="margin-top: 10px; font-weight: bold;"></div>
+    </div>
+  </div>
+
+  <!-- Вкладка: Переводы (Send/Receive) -->
+  <div id="tab-transfer" class="tab-content">
+    <div class="glass-card" style="margin-bottom: 20px;">
+      <h3 style="margin-top:0;" data-i18n="send_coins_title">Send BlockCoin</h3>
+      <div class="form-row">
+        <input type="text" id="sendAddress" class="input" placeholder="Recipient address (64 hex)" maxlength="64" data-i18n-placeholder="recipient_address">
+        <button class="btn-action outline" onclick="QRManager.openForWallet()" title="Scanner" >
+    <img src="/static/icons/Cam.png" width="24" height="24" alt="Scanner" style="filter: invert(1);">
+</button>
+      </div>
+
+      <div id="qrScannerContainer" class="qr-scanner-container hidden">
+    <div class="qr-video-wrapper">
+        <video id="qrVideo" playsinline autoplay muted disablepictureinpicture></video>
+        <div class="qr-frame"></div>
+    </div>
+    <p class="text-muted" style="margin: 12px 0 8px;" data-i18n="scan_qr_hint">Point camera at QR code</p>
+    <div id="scanResult" class="scan-result hidden"></div>
+    <button class="btn-action danger" onclick="QRManager.closeScanner()" data-i18n="close_scanner_btn">Close scanner</button>
+</div>
+      <div class="form-row">
+        <input type="number" id="sendAmount" class="input" placeholder="Amount" min="0.000001" step="0.000001" data-i18n-placeholder="send_amount_placeholder">
+        <button class="btn-action" onclick="sendCoins()" data-i18n="send_btn">Send</button>
+      </div>
+      <p class="text-muted" id="sendFeeDisplay" style="font-size: 12px;"></p>
+      <div id="sendResult" class="hidden text-muted" style="margin-top: 10px; font-weight: bold;"></div>
+    </div>
+
+    <div class="glass-card">
+      <h3 style="margin-top:0;" data-i18n="receive_title">Receive BlockCoin</h3>
+      <div class="profile-row" style="border: none; padding-top: 0;">
+        <label data-i18n="your_address_label">Your address:</label>
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <span class="value font-mono" id="receiveAddress" style="word-break: break-all; font-size: 12px;">{{ address|default('', true) }}</span>
+          <button class="btn-action outline" style="padding: 8px 12px;" onclick="copyAddressToClipboard()" title="Copy" >
+    <img src="/static/icons/Copy.png" width="20" height="20" alt="Copy" style="filter: invert(1);">
+</button>
+        </div>
+      </div>
+      <button id="toggleQRBtn" class="btn-action outline" style="width: 100%; margin-top: 10px;" onclick="toggleReceiveQR()" data-i18n="show_qr_btn">Show QR Code</button>
+      <div id="qrBlock" class="hidden qr-container animate-fade">
+        <div id="qrcode"></div>
+        <div class="qr-actions">
+    <button class="btn-action outline" onclick="downloadQR()" >
+        <img src="/static/icons/Download.png" width="24" height="24" alt="Download" style="filter: invert(1);"> Download
+    </button>
+    <button class="btn-action outline" onclick="shareQR()" >
+        <img src="/static/icons/Share.png" width="24" height="24" alt="Share" style="filter: invert(1);"> Share
+    </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Вкладка: История -->
+  <div id="tab-history" class="tab-content">
+    <div class="glass-card">
+      <h3 style="margin-top:0;" data-i18n="history_title">Transaction History</h3>
+      <div id="txList" class="list-container">
+        <div class="loading" data-i18n="loading_history">Loading…</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Вкладка: Сеть -->
+  <div id="tab-network" class="tab-content">
+    <div class="glass-card" id="stakingCard">
+      <h3 style="margin-top:0;" data-i18n="network_stats_title">Network Statistics</h3>
+      <div class="profile-row"><label data-i18n="total_supply_label">Total Supply</label><span class="value" id="totalSupply">0.000000</span></div>
+      <div class="profile-row" id="remainingRow"><label data-i18n="remaining_supply_label">Remaining to mine</label><span class="value" id="remainingSupply">∞</span></div>
+      <div class="profile-row"><label data-i18n="staking_pool_label">Staking Pool Balance</label><span class="value" id="stakingPoolBalance">0.000000</span></div>
+      <div class="profile-row"><label data-i18n="message_fee_label">Message Fee</label><span class="value" id="messageFee">0.000000</span></div>
+      <div class="profile-row"><label data-i18n="block_reward_label">Block Reward</label><span class="value" id="blockReward">0.000000</span></div>
+      <div class="profile-row"><label data-i18n="total_blocks_label">Total Blocks</label><span class="value" id="totalBlocks">0</span></div>
+      <div class="profile-row"><label data-i18n="total_staked_label">Total Staked</label><span class="value" id="totalStaked">0.000000</span></div>
+      <div class="profile-row"><label data-i18n="difficulty_label">Difficulty</label><span class="value" id="difficulty">0</span></div>
+      <div class="profile-row"><label data-i18n="staking_fee_ratio_label">Staking Fee Ratio</label><span class="value" id="stakingFeeRatio">0%</span></div>
+    </div>
+  </div>
+
+</div>
+
+<!-- Скрипт для переключения вкладок (остаётся здесь, т.к. не использует i18n) -->
+<script>
+  function switchTab(tabId) {
+    document.querySelectorAll('.tab-content').forEach(tab => {
+      tab.classList.remove('active');
+    });
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.classList.remove('active');
+    });
+    document.getElementById(tabId).classList.add('active');
+    event.currentTarget.classList.add('active');
+  }
+</script>
+
+
+<script src="{{ url_for('static', path='js/wallet.js') }}" defer></script>
+
+<script>
+  (function() {
+    // Ждём загрузки DOM и готовности i18n, а также оригинальных функций из wallet.js
+    function initWalletUI() {
+      // Функция обновления статуса майнинга с использованием i18n
+      function updateMiningUI() {
+        const badge = document.getElementById('miningBadge');
+        const badgeText = document.getElementById('miningBadgeText');
+        const statusDiv = document.getElementById('miningStatus');
+        if (!badge || !badgeText || !statusDiv) return;
+
+        if (badge.classList.contains('active')) {
+          badgeText.textContent = i18next.t('mining_active');
+          statusDiv.textContent = i18next.t('mining_active');
+        } else {
+          badgeText.textContent = i18next.t('mining_waiting');
+          statusDiv.textContent = i18next.t('mining_click_to_start');
+        }
+      }
+
+      // Сохраняем оригинальные функции, если они уже определены (из wallet.js)
+      const originalStartMining = window.startMining;
+      const originalStopMining = window.stopMining;
+
+      // Переопределяем с обновлением UI
+      window.startMining = function() {
+        const badge = document.getElementById('miningBadge');
+        if (badge) badge.classList.add('active');
+        updateMiningUI();
+        if (typeof originalStartMining === 'function') {
+          originalStartMining();
+        }
+      };
+
+      window.stopMining = function() {
+        const badge = document.getElementById('miningBadge');
+        if (badge) badge.classList.remove('active');
+        updateMiningUI();
+        if (typeof originalStopMining === 'function') {
+          originalStopMining();
+        }
+      };
+
+      // Подписываемся на смену языка
+      if (i18next.on) {
+        i18next.on('languageChanged', function() {
+          updateMiningUI();
+          // Можно также обновить другие динамические элементы, если появятся
+        });
+      }
+
+      // Первоначальное обновление
+      updateMiningUI();
+    }
+
+    // Запускаем, когда i18next готов и DOM загружен
+    function runWhenReady() {
+      if (typeof i18next !== 'undefined' && i18next.isInitialized) {
+        initWalletUI();
+      } else {
+        document.addEventListener('i18next:initialized', initWalletUI);
+      }
+    }
+
+    // Если DOM уже загружен, запускаем сразу, иначе ждём
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', runWhenReady);
+    } else {
+      runWhenReady();
+    }
+  })();
+</script>

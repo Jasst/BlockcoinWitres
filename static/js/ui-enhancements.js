@@ -1,10 +1,16 @@
-﻿/**
+/**
  * UI Enhancements for Dark Messenger
  * Micro-interactions, page transitions, and lightweight visual helpers.
  */
 
-document.addEventListener('DOMContentLoaded', () => {
-  document.body.classList.add('animate-page');
+let _ripplesInitialized = false;
+
+function onPageReady() {
+  // Chat page has a fixed viewport layout — animating <body> (transform)
+  // would make it the containing block for fixed elements and cause jitter.
+  if (!document.body.classList.contains('page-chat')) {
+    document.body.classList.add('animate-page');
+  }
 
   setTimeout(() => {
     document.body.classList.remove('page-loading');
@@ -16,13 +22,36 @@ document.addEventListener('DOMContentLoaded', () => {
   initLazyLoading();
   initScrollEffects();
   initPressFeedback();
-});
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', onPageReady, { once: true });
+} else {
+  onPageReady();
+}
+
+// SPA navigation swaps .content-wrapper without reloading the page —
+// re-run the one-shot enhancements against the fresh DOM and reset nav state.
+function onSpaNavigate() {
+  const bottomNav = document.querySelector('.bottom-nav');
+  if (bottomNav) bottomNav.classList.remove('nav-hidden', 'scrolled');
+  initSkeletonLoaders();
+  initLazyLoading();
+  if (document.body.classList.contains('page-chat')) {
+    document.body.classList.remove('animate-page');
+  } else if (!shouldReduceMotion()) {
+    document.body.classList.remove('animate-page');
+    // Force a reflow so the page-in animation restarts on the new content.
+    void document.body.offsetWidth;
+    document.body.classList.add('animate-page');
+  }
+}
+window.addEventListener('app:navigated', onSpaNavigate);
 
 function shouldReduceMotion() {
   return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-let _ripplesInitialized = false;
 function initButtonRipples() {
   if (_ripplesInitialized) return;
   _ripplesInitialized = true;
@@ -128,40 +157,34 @@ function initLazyLoading() {
 }
 
 function initScrollEffects() {
-  const bottomNav = document.querySelector('.bottom-nav');
-  const messagesContainer = document.querySelector('.messages');
+  if (window._uiEnhScrollBound) return;
+  window._uiEnhScrollBound = true;
+  let lastY = window.scrollY;
 
-  if (bottomNav) {
-    let lastY = window.scrollY;
-    window.addEventListener('scroll', () => {
-      const y = window.scrollY;
-      if (y > 50) bottomNav.classList.add('scrolled');
-      else bottomNav.classList.remove('scrolled');
+  // Bottom nav lives outside .content-wrapper, so it survives SPA navigation.
+  // Always resolve it dynamically and fold scroll-direction hide behind a
+  // small threshold to avoid jitter from momentum/rubber-band scrolling.
+  window.addEventListener('scroll', () => {
+    const bottomNav = document.querySelector('.bottom-nav');
+    if (!bottomNav) return;
+    // Chat pages are fixed-height and scroll inside .messages; leave nav alone.
+    if (document.body.classList.contains('page-chat')) {
+      bottomNav.classList.remove('nav-hidden');
+      return;
+    }
+    const y = window.scrollY;
+    if (y > 50) bottomNav.classList.add('scrolled');
+    else bottomNav.classList.remove('scrolled');
 
-      // Hide-on-scroll-down / show-on-scroll-up for a more native feel.
-      const delta = y - lastY;
-      if (Math.abs(delta) > 8) {
-        bottomNav.classList.toggle('nav-hidden', delta > 0 && y > 120);
-        lastY = y;
-      }
-    }, { passive: true });
-  }
+    const delta = y - lastY;
+    if (Math.abs(delta) > 8) {
+      bottomNav.classList.toggle('nav-hidden', delta > 0 && y > 160);
+      lastY = y;
+    }
+  }, { passive: true });
 
-  if (messagesContainer) {
-    // Stabilize bottom position when content height changes (images/fonts).
-    const stickToBottomIfNeeded = () => {
-      const distance = messagesContainer.scrollHeight - messagesContainer.scrollTop - messagesContainer.clientHeight;
-      if (distance < 120) {
-        messagesContainer.scrollTop = messagesContainer.scrollHeight;
-      }
-    };
-
-    messagesContainer.addEventListener('load', (e) => {
-      if (e.target && (e.target.tagName === 'IMG' || e.target.tagName === 'VIDEO')) {
-        stickToBottomIfNeeded();
-      }
-    }, true);
-  }
+  // Message-list image load stabilization is handled centrally by ui.js
+  // (autoStick-aware) — do not attach a second, competing scroll handler here.
 }
 
 function animateMessage(element, isSent = false) {

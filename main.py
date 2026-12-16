@@ -1,7 +1,6 @@
-"""
+﻿"""
 main.py — FastAPI-приложение (PostgreSQL + WebSocket)
 """
-import asyncio
 import logging
 import os
 from pathlib import Path
@@ -13,20 +12,13 @@ from fastapi.responses import JSONResponse
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
-from GCN.config_ai import GENERATED_IMAGES_DIR
 from config import CONFIG, SECRET_KEY, STATIC_FOLDER, UPLOAD_FOLDER
 from database import init_db, close_db, Blockchain
 from setup import setup_logging, get_rate_limit_stats
 from services.wallet import init_wallet_service
-from mcp_server_blockcoin import mcp
-from routes.ai_assistant import start_global_merge_task, init_global_mcp
 
 setup_logging()
 logger = logging.getLogger(__name__)
-
-# Явно устанавливаем уровень логирования для модуля с MCP
-logging.getLogger("routes.ai_assistant").setLevel(logging.INFO)
-logging.getLogger("GCN.mcp_client_manager").setLevel(logging.INFO)
 
 
 @asynccontextmanager
@@ -39,82 +31,23 @@ async def lifespan(app: FastAPI):
     os.makedirs(UPLOAD_FOLDER, exist_ok=True)
     logger.info("BiChat server started ✅")
 
-    # =====================================================================
     # Запуск фонового cleanup WebSocket-менеджера.
-    # РАНЬШЕ это делалось в ConnectionManager.__init__ через
-    # asyncio.create_task(...) — но конструктор вызывается на уровне модуля
-    # (`manager = ConnectionManager()` в конце routes/ws.py), то есть ДО
-    # того, как uvicorn создаст event loop. Это приводило к падению
-    # "RuntimeError: no running event loop" при импорте main:app.
-    # Теперь запуск происходит здесь — loop гарантированно живой.
-    # =====================================================================
+    # Важно: запускать здесь (loop уже живой), а не в конструкторе модуля.
     from routes.ws import manager as ws_manager
     ws_manager.start_cleanup_task()
     logger.info("🧹 WebSocket cleanup task started")
 
-    # Запускаем фоновое коллективное обучение AI
-    from routes.ai_assistant import start_global_merge_task
-    start_global_merge_task()
-    logger.info("🌍 Global AI learning task started")
-
-    # =====================================================================
-    # MCP: серверная часть работает, клиент должен подключиться к ней.
-    #
-    # ВАЖНО: init_global_mcp() ходит HTTP-запросом на URL из
-    # mcp_servers.json (по умолчанию https://blockcoin.ru/mcp/). Этот URL
-    # обслуживается ЭТИМ ЖЕ процессом, поэтому вызывать его синхронно
-    # внутри lifespan нельзя: uvicorn не начнёт принимать HTTP до yield,
-    # клиент будет ждать ответа до таймаута, и anyio-скоупы внутри
-    # mcp.session_manager.run() развалятся с
-    # "RuntimeError: Attempted to exit a cancel scope that isn't the
-    #  current task's current cancel scope".
-    #
-    # Решение: запускаем init_global_mcp() как ФОНОВЫЙ таск. Lifespan
-    # быстро доходит до yield, uvicorn начинает слушать, и уже после
-    # этого клиент MCP успешно подключается к своему же серверу.
-    #
-    # Для локальной разработки можно переопределить конфиг через env:
-    #   PowerShell:  $env:MCP_SERVERS_CONFIG = "E:\BlockcoinWitres\mcp_servers.local.json"
-    #   где url = "http://127.0.0.1:8000/mcp/" — не стучаться через
-    #   публичный домен/прокси.
-    # =====================================================================
-    async with mcp.session_manager.run():
-
-        async def _deferred_init_global_mcp():
-            # Небольшая пауза, чтобы uvicorn успел открыть порт после yield.
-            # 1.5с хватает с запасом на типичном железе; при медленном старте
-            # (первая загрузка модели, холодный кэш) увеличь до 3–5с.
-            await asyncio.sleep(1.5)
-            try:
-                await init_global_mcp()
-                logger.info("🌐 Global MCP manager initialized")
-            except Exception as e:
-                logger.error(f"❌ Failed to initialize global MCP: {e}", exc_info=True)
-
-        init_task = asyncio.create_task(
-            _deferred_init_global_mcp(), name="mcp-init-global"
-        )
-
+    try:
+        yield
+    finally:
         try:
-            yield
-        finally:
-            # Аккуратная остановка фоновой инициализации при shutdown
-            if not init_task.done():
-                init_task.cancel()
-                try:
-                    await init_task
-                except asyncio.CancelledError:
-                    pass
+            from routes.ws import manager as ws_manager
+            await ws_manager.stop_cleanup_task()
+        except Exception as e:
+            logger.warning(f"Ошибка при остановке WebSocket cleanup: {e}")
 
-            # Остановка WebSocket cleanup
-            try:
-                from routes.ws import manager as ws_manager
-                await ws_manager.stop_cleanup_task()
-            except Exception as e:
-                logger.warning(f"Ошибка при остановке WebSocket cleanup: {e}")
-
-    await close_db()
-    logger.info("Shutdown complete")
+        await close_db()
+        logger.info("Shutdown complete")
 
 
 app = FastAPI(
@@ -168,9 +101,6 @@ if os.path.isdir(STATIC_FOLDER):
 if os.path.isdir(UPLOAD_FOLDER):
     app.mount('/uploads', StaticFiles(directory=UPLOAD_FOLDER), name='uploads')
 
-app.mount('/generated_images', StaticFiles(directory=str(GENERATED_IMAGES_DIR)), name='generated_images')
-app.mount("/mcp", mcp.streamable_http_app())
-
 
 @app.get('/sw.js', include_in_schema=False)
 async def serve_sw():
@@ -191,7 +121,7 @@ async def serve_manifest():
     if not os.path.exists(manifest_path):
         raise HTTPException(404, 'manifest.json not found')
     return FileResponse(manifest_path, media_type='application/manifest+json',
-                        headers={'Cache-Control': 'public, max-age=86400'})
+                        headers={'Cache-Control': 'no-store, no-cache, must-revalidate'})
 
 
 @app.get('/favicon.ico', include_in_schema=False)
@@ -209,7 +139,6 @@ from routes.groups import router as groups_router
 from routes.wallet import router as wallet_router
 from routes.files import router as files_router
 from routes.status import router as status_router
-from routes.ai_assistant import router as ai_router
 from routes.ws import router as ws_router
 from routes.push import router as push_router
 from routes.calls import router as calls_router
@@ -223,7 +152,6 @@ app.include_router(groups_router)
 app.include_router(wallet_router)
 app.include_router(files_router)
 app.include_router(status_router)
-app.include_router(ai_router)
 app.include_router(ws_router)
 app.include_router(push_router)
 app.include_router(archive_pins_router)
@@ -231,17 +159,6 @@ app.include_router(archive_pins_router)
 
 @app.middleware('http')
 async def add_cache_headers(request: Request, call_next):
-    if request.url.path.startswith("/mcp"):
-        try:
-            return await call_next(request)
-        except RuntimeError as e:
-            if "No response returned" in str(e):
-                return JSONResponse(status_code=204, content={})
-            raise
-        except Exception as e:
-            logger.error(f"MCP error: {e}")
-            return JSONResponse(status_code=500, content={"error": "MCP internal error"})
-
     try:
         response = await call_next(request)
     except RuntimeError as e:
@@ -249,7 +166,9 @@ async def add_cache_headers(request: Request, call_next):
             return JSONResponse(status_code=204, content={})
         raise
 
-    if request.url.path in ['/', '/login', '/create_wallet']:
+    # Prevent browser caching for all application routes
+    # Exclude health check endpoints which have their own headers
+    if request.url.path not in ['/health', '/health/db', '/health/performance', '/health/notifier', '/favicon.ico']:
         response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate'
         response.headers['Pragma'] = 'no-cache'
         response.headers['Expires'] = '0'

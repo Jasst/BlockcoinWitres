@@ -1,466 +1,104 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <link rel="manifest" href="/manifest.json">
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="description" content="Decentralized encrypted messenger">
-  <meta name="theme-color" content="#0d0e11">
+  <meta name="theme-color" content="#0f1115">
   <meta name="color-scheme" content="dark">
   <meta name="user-address" content="{{ address|default('', true) }}">
+  <title>{% block title %}BiChat{% endblock %}</title>
 
-  <title>{% block title %}Dark Messenger{% endblock %}</title>
-
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/2.4.1/purify.min.js"></script>
+  <link rel="manifest" href="/manifest.json">
   <link rel="icon" href="{{ url_for('static', path='favicon.ico') }}" type="image/x-icon">
   <link rel="apple-touch-icon" href="{{ url_for('static', path='icon-192.png') }}">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="BiChat">
+
   <link rel="stylesheet" href="{{ url_for('static', path='style.css') }}">
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/2.4.1/purify.min.js"></script>
   <script src="{{ url_for('static', path='js/skeleton-loader.js') }}" defer></script>
   <script src="{{ url_for('static', path='js/mobile-viewport.js') }}" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="{{ url_for('static', path='js/qr-manager.js') }}" defer></script>
 
-  <!-- Единый стиль для всех страниц (дополнение к style.css) -->
   <style>
-    /* === Единая тема (дублируем переменные для надёжности) === */
-    :root {
-      --glass-bg: rgba(20, 20, 30, 0.6);
-      --glass-border: rgba(255, 255, 255, 0.08);
-      --accent-color: #565d68;
-      --accent-glow: rgba(86, 93, 104, 0.4);
-      --success-color: #4cc38a;
-      --danger-color: #e5544f;
-      --text-main: #eceef1;
-      --text-muted: #a6abb5;
-      --bg-primary: #0d0e11;
-    }
-
-    /* Анимации */
-    @keyframes fadeInUp {
-      from { opacity: 0; transform: translateY(20px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-
-    /* Навигация вынесена в style.css (единый плавающий pill) */
-    /* ---------- МОДАЛЬНЫЕ ОКНА ЗВОНКОВ ---------- */
-    .modal-overlay {
-      background: rgba(0, 0, 0, 0.7);
-      backdrop-filter: blur(4px);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      position: fixed;
-      inset: 0;
-      z-index: 2000;
-      padding: 20px;
-    }
-
-    .modal-overlay.hidden {
-      display: none !important;
-    }
-
-    .call-modal {
-      background: var(--glass-bg);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      border: 1px solid var(--glass-border);
-      border-radius: 24px;
-      box-shadow: 0 8px 40px rgba(0, 0, 0, 0.5);
-      color: var(--text-main);
-      max-width: 340px;
-      width: 90%;
-      padding: 24px 20px 20px;
-      text-align: center;
-      position: relative;
-    }
-
-    .call-modal .call-avatar {
-      font-size: 56px;
-      margin-bottom: 8px;
-    }
-
-    .call-modal .call-name {
-      font-size: 20px;
-      font-weight: 700;
-      margin-bottom: 4px;
-    }
-
-    .call-modal .call-status {
-      font-size: 14px;
-      color: var(--text-muted);
-      margin-bottom: 20px;
-    }
-
-    .call-modal .call-actions-row {
-      display: flex;
-      justify-content: center;
-      gap: 16px;
-      margin-top: 12px;
-    }
-
-    .call-control-btn {
-      width: 56px;
-      height: 56px;
-      border-radius: 50%;
-      border: none;
-      background: rgba(255, 255, 255, 0.08);
-      color: var(--text-main);
-      font-size: 24px;
-      cursor: pointer;
-      transition: background 0.2s, transform 0.2s;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .call-control-btn:hover {
-      background: rgba(255, 255, 255, 0.15);
-      transform: scale(1.05);
-    }
-
-    .call-control-btn.call-end-btn {
-      background: var(--danger-color);
-      color: white;
-      box-shadow: 0 4px 15px rgba(229, 84, 79, 0.4);
-    }
-
-    .call-control-btn.call-end-btn:hover {
-      background: #c0392b;
-      transform: scale(1.08);
-    }
-
-    .call-control-btn.call-reject-btn {
-      background: var(--danger-color);
-      color: white;
-    }
-
-    .call-control-btn.call-accept-btn {
-      background: var(--success-color);
-      color: white;
-    }
-
-    .call-minimize-btn {
-      position: absolute;
-      top: 12px;
-      right: 16px;
-      background: none;
-      border: none;
-      color: var(--text-muted);
-      font-size: 20px;
-      cursor: pointer;
-      padding: 4px 8px;
-      border-radius: 50px;
-      transition: background 0.2s;
-    }
-
-    .call-minimize-btn:hover {
-      background: rgba(255, 255, 255, 0.1);
-    }
-
-    /* ---------- УВЕДОМЛЕНИЯ ---------- */
-    #notification-container {
-      position: fixed;
-      top: 20px;
-      right: 20px;
-      z-index: 3000;
-      max-width: 360px;
-      width: 100%;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      pointer-events: none;
-    }
-
-    #notification-container .notification {
-      background: var(--glass-bg);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      border: 1px solid var(--glass-border);
-      border-radius: 16px;
-      padding: 14px 18px;
-      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
-      color: var(--text-main);
-      pointer-events: auto;
-      animation: fadeInUp 0.3s ease;
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
-
-    #notification-container .notification .icon {
-      font-size: 24px;
-      flex-shrink: 0;
-    }
-
-    #notification-container .notification .content {
-      flex: 1;
-      font-size: 14px;
-    }
-
-    #notification-container .notification .content .title {
-      font-weight: 600;
-    }
-
-    #notification-container .notification .close-btn {
-      background: none;
-      border: none;
-      color: var(--text-muted);
-      cursor: pointer;
-      font-size: 18px;
-      padding: 0 4px;
-    }
-
-    #notification-container .notification .close-btn:hover {
-      color: var(--text-main);
-    }
-
-    /* ---------- АДАПТИВНОСТЬ ---------- */
-    @media (max-width: 768px) {
-      .bottom-nav-item {
-        min-width: 48px;
-        padding: 4px 8px;
-      }
-      .bottom-nav-item .nav-label {
-        font-size: 9px;
-      }
-      .call-modal {
-        padding: 20px 16px;
-      }
-      #notification-container {
-        top: 10px;
-        right: 10px;
-        max-width: calc(100% - 20px);
-      }
-    }
-
-    /* Общие стили для кнопок (если нужны в base) */
-    .btn-primary-oval {
-      padding: 12px 24px;
-      border-radius: 50px;
-      border: none;
-      font-weight: 600;
-      cursor: pointer;
-      transition: all 0.2s;
-      background: linear-gradient(135deg, var(--accent-color), #565d68);
-      color: white;
-      font-size: 14px;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      box-shadow: 0 4px 15px var(--accent-glow);
-      white-space: nowrap;
-    }
-
-    .btn-primary-oval:hover {
-      opacity: 0.9;
-      transform: translateY(-2px);
-      box-shadow: 0 6px 20px var(--accent-glow);
-    }
-
-    .btn-oval {
-      padding: 12px 24px;
-      border-radius: 50px;
-      border: 1px solid var(--glass-border);
-      font-weight: 600;
-      cursor: pointer;
-      transition: all 0.2s;
-      background: rgba(255, 255, 255, 0.05);
-      color: var(--text-main);
-      font-size: 14px;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      white-space: nowrap;
-    }
-
-    .btn-oval:hover {
-      background: rgba(255, 255, 255, 0.1);
-      transform: translateY(-1px);
-    }
-/* mobile-fixes.css — подключить в base.html ПОСЛЕ основных стилей.
-   1) На мобильном долгое нажатие не выделяет текст и не вызывает системное меню.
-   2) Стили для ответа (reply-ref), закрепа и раздела «Архив». */
-
-.message,
-.conversation-item {
-  -webkit-touch-callout: none;
-  -webkit-user-select: none;
-  user-select: none;
-}
-
-.ctx-menu {
-  max-width: calc(100vw - 16px);
-}
-
-/* Цитата в сообщении-ответе */
-.reply-ref {
-  display: flex;
-  gap: 8px;
-  padding: 6px 8px;
-  margin: 2px 0 6px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.06);
-  cursor: pointer;
-  min-width: 0;
-}
-.reply-ref-bar {
-  width: 3px;
-  border-radius: 2px;
-  background: var(--accent-color, #6c8cff);
-  flex-shrink: 0;
-}
-.reply-ref-body { min-width: 0; }
-.reply-ref-sender {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--accent-color, #8fa6ff);
-}
-.reply-ref-text {
-  font-size: 12px;
-  opacity: 0.8;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* Закреплённое сообщение */
-.message.pinned .content {
-  box-shadow: inset 3px 0 0 var(--accent-color, #6c8cff);
-}
-
-/* Подсветка исходного сообщения при переходе по цитате */
-.message.msg-highlight .content {
-  box-shadow: 0 0 0 2px var(--accent-color, #6c8cff);
-  transition: box-shadow 0.3s ease;
-}
-
-/* Раздел «Архив» внизу списка бесед */
-.archive-toggle {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  width: 100%;
-  padding: 12px 16px;
-  background: none;
-  border: 0;
-  color: var(--text-muted, #a6abb5);
-  font-size: 14px;
-  cursor: pointer;
-}
-.archive-chevron {
-  display: inline-block;
-  transition: transform 0.2s;
-}
-.archive-toggle.open .archive-chevron {
-  transform: rotate(90deg);
-}
-
-
-    /* Скрытый класс для пропуска навигации */
-    .sr-only {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      padding: 0;
-      margin: -1px;
-      overflow: hidden;
-      clip: rect(0,0,0,0);
-      border: 0;
-    }
-
+    body:not(.i18n-ready) { visibility: hidden; }
+    body.i18n-ready { visibility: visible; }
   </style>
-
-  {% block head_extra %}{% endblock %}
-  <style>
-  body:not(.i18n-ready) {
-    visibility: hidden;
-  }
-  body.i18n-ready {
-    visibility: visible;
-  }
-</style>
   <script>
-  setTimeout(() => {
-    if (!document.body.classList.contains('i18n-ready')) {
-      document.body.classList.add('i18n-ready');
-      console.warn('i18n fallback: page shown after timeout');
-    }
-  }, 3000);
-</script>
-  <!-- В base.html, перед </body> или в head -->
-<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="{{ url_for('static', path='js/qr-manager.js') }}" defer></script>
-<base target="_blank">
+    setTimeout(() => {
+      if (!document.body.classList.contains('i18n-ready')) {
+        document.body.classList.add('i18n-ready');
+      }
+    }, 3000);
+  </script>
+  {% block head_extra %}{% endblock %}
 </head>
 
 <body class="{% if request.path == '/chat' %}page-chat{% endif %}">
   <a href="#main" class="sr-only">Skip to main content</a>
 
   <div class="app-container">
-    <div class="content-wrapper page-container">
+    <div class="content-wrapper page-container" id="main">
       {% block content %}{% endblock %}
     </div>
 
     {% if request.path not in ['/', '/login'] %}
     <nav class="bottom-nav" aria-label="Main navigation">
       <a href="/chat" class="bottom-nav-item {% if request.path == '/chat' %}active{% endif %}" data-nav="chat">
-        <span class="nav-icon">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+        <span class="nav-icon" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-            <circle cx="8" cy="10" r="1.5" fill="currentColor" stroke="none"/>
-            <circle cx="12" cy="10" r="1.5" fill="currentColor" stroke="none"/>
-            <circle cx="16" cy="10" r="1.5" fill="currentColor" stroke="none"/>
           </svg>
         </span>
         <span class="nav-label" data-i18n="chats">Chats</span>
       </a>
-      <!-- НОВАЯ ССЫЛКА НА ЗВОНКИ -->
       <a href="/calls" class="bottom-nav-item {% if request.path == '/calls' %}active{% endif %}" data-nav="calls">
-  <span class="nav-icon">
-    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-      <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/>
-    </svg>
-  </span>
-  <span class="nav-label" data-i18n="calls">Calls</span>
-</a>
+        <span class="nav-icon" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.15 12.81 19.79 19.79 0 0 1 1.08 4.16 2 2 0 0 1 3.06 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/>
+          </svg>
+        </span>
+        <span class="nav-label" data-i18n="calls">Calls</span>
+      </a>
       <a href="/contacts" class="bottom-nav-item {% if request.path == '/contacts' %}active{% endif %}" data-nav="contacts">
-        <span class="nav-icon">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-            <circle cx="12" cy="8" r="4"/>
-            <path d="M4 21c0-4.418 3.582-8 8-8s8 3.582 8 8"/>
+        <span class="nav-icon" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+            <circle cx="12" cy="7" r="4"/>
           </svg>
         </span>
         <span class="nav-label" data-i18n="contacts">Contacts</span>
       </a>
       <a href="/groups" class="bottom-nav-item {% if request.path == '/groups' %}active{% endif %}" data-nav="groups">
-        <span class="nav-icon">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-            <circle cx="8" cy="7" r="3"/>
-            <circle cx="16" cy="5" r="2.5"/>
-            <path d="M2 20c0-3.314 2.686-6 6-6" class="person-left"/>
-            <path d="M14 20c0-2.761 2.239-5 5-5" class="person-right"/>
-            <path d="M18 12h0.5a2.5 2.5 0 0 1 2.5 2.5V20"/>
+        <span class="nav-icon" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+            <circle cx="9" cy="7" r="4"/>
+            <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+            <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
           </svg>
         </span>
         <span class="nav-label" data-i18n="groups">Groups</span>
       </a>
       <a href="/wallet" class="bottom-nav-item {% if request.path == '/wallet' %}active{% endif %}" data-nav="wallet">
-        <span class="nav-icon">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-            <circle cx="12" cy="12" r="9"/>
-            <path d="M12 7v10M9 9.5c0-.828 1.12-1.5 3-1.5s3 .672 3 1.5-1.12 1.5-3 1.5"/>
-            <path d="M9 14.5c0 .828 1.12 1.5 3 1.5s3-.672 3-1.5"/>
+        <span class="nav-icon" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-1"/>
+            <path d="M16 12h6v4h-6a2 2 0 1 1 0-4z"/>
           </svg>
         </span>
         <span class="nav-label" data-i18n="wallet">Wallet</span>
       </a>
       <a href="/profile" class="bottom-nav-item {% if request.path == '/profile' %}active{% endif %}" data-nav="profile">
-        <span class="nav-icon">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+        <span class="nav-icon" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="3"/>
-            <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/>
+            <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.04 1.55V21a2 2 0 0 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.53 15a1.7 1.7 0 0 0-1.55-1.04H2.9a2 2 0 0 1 0-4h.09a1.7 1.7 0 0 0 1.55-1.11 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.53 1.7 1.7 0 0 0 10.04 2.98V2.9a2 2 0 0 1 4 0v.09a1.7 1.7 0 0 0 1 1.54 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.47 9c.25.64.87 1.05 1.55 1.04h.08a2 2 0 0 1 0 4h-.09a1.7 1.7 0 0 0-1.61 1.0z"/>
           </svg>
         </span>
         <span class="nav-label" data-i18n="profile">Profile</span>
@@ -469,152 +107,70 @@
     {% endif %}
   </div>
 
-  <!-- Modal for active call -->
-<div id="callModal" class="modal-overlay hidden" role="dialog" aria-modal="true">
-  <div class="modal call-modal" style="max-width: 340px; text-align: center;">
-    <button class="call-minimize-btn" id="callCollapseBtn" data-i18n-title="call_minimize">—</button>
-
-    <!-- ВИДЕО-КОНТЕЙНЕР (отдельный блок) -->
-      <div class="call-video-container" style="position: relative; width: 100%; aspect-ratio: 1/1; background: #000; border-radius: 12px; overflow: hidden; margin-bottom: 16px; display: none;">      <video id="remoteVideo" autoplay playsinline style="width: 100%; height: 100%; object-fit: cover;"></video>
-     <video id="localVideo" autoplay muted playsinline style="position: absolute; bottom: 10px; right: 10px; width: 120px; height: 90px; object-fit: cover; border-radius: 8px; border: 2px solid var(--glass-border);"></video>    </div>
-
-    <div class="call-avatar" id="callAvatar"><img src="/static/icons/Contact.png" width="24" height="24" alt="Contact" style="filter: invert(1);"></div>
-    <div class="call-name" id="callPartnerName"></div>
-    <div class="call-status" id="callStatusText"></div>
-
-    <!-- РЯД КНОПОК (каждая — отдельно) -->
-    <div class="call-actions-row">
-      <button class="call-control-btn" id="callMuteBtn" data-i18n-title="call_mute_microphone">
-    <img src="/static/icons/Mic.png" width="28" height="28" alt="Mute" style="filter: invert(1);">
-</button>
-      <button class="call-control-btn call-end-btn" id="callEndBtn" data-i18n-title="call_end">
-    <img src="/static/icons/Call.png" width="28" height="28" alt="Call" style="filter: invert(1);">
-</button>
-      <button class="call-control-btn" id="callSpeakerBtn" data-i18n-title="call_speaker" aria-label="Speaker">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a9 9 0 0 1 0 14"/></svg>
+  <!-- Active call modal -->
+  <div id="callModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-label="Call">
+    <div class="modal call-modal">
+      <button class="call-minimize-btn" id="callCollapseBtn" type="button" aria-label="Minimize" title="Minimize">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>
       </button>
-      <button class="call-control-btn" id="callVideoToggleBtn" style="display: none;" title="Turn off camera">
-    <img src="/static/icons/Video.png" width="24" height="24" alt="Video" style="filter: invert(1);">
-</button>
+
+      <div class="call-video-container" style="position: relative; width: 100%; aspect-ratio: 1/1; margin-bottom: 16px; display: none;">
+        <video id="remoteVideo" autoplay playsinline style="width: 100%; height: 100%; object-fit: cover;"></video>
+        <video id="localVideo" autoplay muted playsinline style="position: absolute; bottom: 10px; right: 10px; width: 120px; height: 90px; object-fit: cover; border-radius: 10px; border: 1px solid rgba(255,255,255,0.2); background:#111;"></video>
+      </div>
+
+      <div class="call-avatar" id="callAvatar" aria-hidden="true">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+      </div>
+      <div class="call-name" id="callPartnerName">Call</div>
+      <div class="call-status" id="callStatusText">Connecting...</div>
+
+      <div class="call-actions-row">
+        <button class="call-control-btn" id="callMuteBtn" type="button" title="Mute" aria-label="Mute">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+        </button>
+        <button class="call-control-btn call-end-btn" id="callEndBtn" type="button" title="End call" aria-label="End call">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.15 12.81 19.79 19.79 0 0 1 1.08 4.16 2 2 0 0 1 3.06 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L7.09 9.91"/><line x1="23" y1="1" x2="17" y2="7"/><line x1="17" y1="1" x2="23" y2="7"/></svg>
+        </button>
+        <button class="call-control-btn" id="callSpeakerBtn" type="button" title="Speaker" aria-label="Speaker">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a9 9 0 0 1 0 14"/></svg>
+        </button>
+        <button class="call-control-btn" id="callVideoToggleBtn" style="display: none;" type="button" title="Toggle camera" aria-label="Toggle camera">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
+        </button>
+      </div>
     </div>
   </div>
-</div>
 
-<!-- Modal for incoming call -->
-<div id="incomingCallModal" class="modal-overlay hidden" role="dialog" aria-modal="true">
-  <div class="modal call-modal" style="max-width: 300px; text-align: center;">
-    <div class="call-avatar"><img src="/static/icons/Call.png" width="24" height="24" alt="Call" style="filter: invert(1);"></div>
-    <div class="call-name" data-i18n="incoming_call">Incoming call</div>
-    <div class="call-status"><span data-i18n="call_from">from</span> <strong id="incomingCallerName"></strong></div>
-    <div class="call-actions-row">
-      <button class="call-control-btn call-reject-btn" id="rejectCallBtn" data-i18n-title="call_reject">
-    <img src="/static/icons/EndCall.png" width="28" height="28" alt="Reject" style="filter: invert(1);">
-</button>
-      <button class="call-control-btn call-accept-btn" id="acceptCallBtn" data-i18n-title="call_accept">
-    <img src="/static/icons/AddCall.png" width="28" height="28" alt="Accept" style="filter: invert(1);">
-</button>
+  <!-- Incoming call modal -->
+  <div id="incomingCallModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-label="Incoming call">
+    <div class="modal call-modal" style="max-width: 340px;">
+      <div class="call-avatar" aria-hidden="true">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.15 12.81 19.79 19.79 0 0 1 1.08 4.16 2 2 0 0 1 3.06 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+      </div>
+      <div class="call-name" data-i18n="incoming_call">Incoming call</div>
+      <div class="call-status"><span data-i18n="call_from">From</span> <strong id="incomingCallerName"></strong></div>
+      <div class="call-actions-row">
+        <button class="call-control-btn call-reject-btn" id="rejectCallBtn" type="button" title="Decline" aria-label="Decline">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+        <button class="call-control-btn call-accept-btn" id="acceptCallBtn" type="button" title="Accept" aria-label="Accept">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+        </button>
+      </div>
     </div>
   </div>
-</div>
-
-
 
   <div id="notification-container" aria-live="polite" aria-atomic="true"></div>
-
-  <!-- === Phase3-вдохновлённые共通 UI-компоненты === -->
-
-  <!-- Тост-уведомление -->
   <div id="p3-toast" role="status" aria-live="polite"></div>
 
-  <!-- Диалог настроек -->
-  <dialog class="settings-dialog" id="settingsDialog">
-    <div class="dialog-header">
-      <h2>Настройки</h2>
-      <button class="dialog-close" id="settingsCloseBtn" aria-label="Закрыть">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-      </button>
-    </div>
-    <div class="dialog-body">
-      <div class="dialog-section">
-        <h3><span class="sec-dot"></span>Чат</h3>
-        <div class="dialog-row">
-          <label>Компактный режим</label>
-          <input type="checkbox" id="setCompact">
-        </div>
-        <div class="dialog-row">
-          <label>Размер текста</label>
-          <select id="setFontSize">
-            <option value="s">Маленький</option>
-            <option value="m" selected>Средний</option>
-            <option value="l">Крупный</option>
-          </select>
-        </div>
-        <div class="dialog-row">
-          <label>Прокручивать к новым сообщениям</label>
-          <input type="checkbox" id="setAutoScroll" checked>
-        </div>
-        <div class="dialog-row">
-          <label>Отправлять по Enter</label>
-          <input type="checkbox" id="setEnterSends" checked>
-        </div>
-        <div class="dialog-row">
-          <label>Показывать рассуждения</label>
-          <input type="checkbox" id="setReasoning">
-        </div>
-        <div class="dialog-row">
-          <label>Поиск в интернете</label>
-          <input type="checkbox" id="setWebSearch">
-        </div>
-      </div>
-      <div class="dialog-section">
-        <h3><span class="sec-dot"></span>Голос</h3>
-        <div class="dialog-row">
-          <label>Источник распознавания</label>
-          <select id="voiceSttSource">
-            <option value="auto">Авто</option>
-            <option value="server">Сервер</option>
-            <option value="browser">Браузер</option>
-          </select>
-        </div>
-        <div class="dialog-row">
-          <label>Язык</label>
-          <select id="voiceLang">
-            <option value="ru">Русский</option>
-            <option value="en">English</option>
-          </select>
-        </div>
-        <div class="dialog-row">
-          <label>Озвучивать ответ</label>
-          <input type="checkbox" id="voiceAutoSpeak" checked>
-        </div>
-        <div class="dialog-row">
-          <label>Перебивание голосом</label>
-          <input type="checkbox" id="voiceBargeIn" checked>
-        </div>
-      </div>
-      <div class="dialog-section">
-        <h3><span class="sec-dot"></span>Данные</h3>
-        <div class="dialog-row">
-          <span>Экспорт всех чатов</span>
-          <button class="btn-ghost" id="exportAllBtn">Скачать JSON</button>
-        </div>
-        <div class="dialog-row">
-          <span>Удалить все чаты</span>
-          <button class="btn-ghost danger" id="wipeAllBtn">Удалить</button>
-        </div>
-      </div>
-    </div>
-    <div class="dialog-footer">
-      <button class="btn-oval" id="settingsDoneBtn">Готово</button>
-    </div>
-  </dialog>
+  {% include "partials/settings_panel.html" %}
 
-  <!-- Confirm dialog -->
   <dialog class="confirm-dialog" id="confirmDialog">
     <form method="dialog" class="confirm-dialog-form">
       <div class="dialog-header">
-        <h2 id="confirmTitle">?????????????</h2>
-        <button class="dialog-close" value="cancel" aria-label="???????" type="submit">
+        <h2 id="confirmTitle">Confirm</h2>
+        <button class="dialog-close" value="cancel" aria-label="Close" type="submit">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
       </div>
@@ -622,13 +178,12 @@
         <p class="lead" id="confirmText"></p>
       </div>
       <div class="dialog-footer">
-        <button class="btn-oval" value="cancel" type="submit">??????</button>
-        <button class="btn-primary-oval" value="confirm" id="confirmYes" type="submit">???????</button>
+        <button class="btn-oval" value="cancel" type="submit" data-i18n="cancel">Cancel</button>
+        <button class="btn-primary-oval" value="confirm" id="confirmYes" type="submit" data-i18n="confirm">Confirm</button>
       </div>
     </form>
   </dialog>
 
-  <!-- Светбокс изображения -->
   <script src="{{ url_for('static', path='js/WebSocketClient.js') }}" defer></script>
   <script src="{{ url_for('static', path='js/common.js') }}" defer></script>
   <script src="{{ url_for('static', path='js/wordlist.js') }}"></script>
@@ -640,8 +195,7 @@
   <script src="{{ url_for('static', path='js/call-manager.js') }}" defer></script>
   <script src="{{ url_for('static', path='js/core.js') }}" defer></script>
   <script src="{{ url_for('static', path='js/shared-ui.js') }}" defer></script>
-  <script src="{{ url_for('static', path='js/ai-manager.js') }}" defer></script>
-
+  <script src="{{ url_for('static', path='js/ui-enhancements.js') }}" defer></script>
 
   <script>
     window.logout = async function() {
@@ -690,8 +244,6 @@
           window._userStatusPollingStarted = true;
         }
 
-        // Push: инициализируем если разрешение уже дано
-        // (если нет — пользователь нажимает "Enable" в профиле)
         if (Notification.permission === 'granted' && window.initPushNotifications) {
           window.initPushNotifications().catch(e => console.warn('[Push] init error:', e));
         }
@@ -700,44 +252,35 @@
   </script>
 
   <script>
-  // ИСПРАВЛЕНИЕ: SW должен быть зарегистрирован из КОРНЯ (/sw.js), а не из /static/sw.js
-  // Из /static/sw.js scope = /static/ — push для /chat и других страниц не работает
-  // sw.js нужно скопировать/отдавать по пути /sw.js (корень сайта)
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' })
-      .then(reg => {
-        console.log('[SW] Registered, scope:', reg.scope);
-        reg.update(); // проверяем обновление при каждой загрузке
-      })
-      .catch(err => console.error('[SW] Registration failed:', err));
-  }
-</script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' })
+        .then(reg => { reg.update(); })
+        .catch(err => console.error('[SW] Registration failed:', err));
+    }
+  </script>
 
-<script src="https://unpkg.com/i18next@21.10.0/dist/umd/i18next.min.js"></script>
-<script src="https://unpkg.com/i18next-browser-languagedetector@7.0.0/dist/umd/i18nextBrowserLanguageDetector.min.js"></script>
-<script src="https://unpkg.com/i18next-http-backend@1.4.1/i18nextHttpBackend.min.js"></script>
-<script src="{{ url_for('static', path='js/i18n.js') }}" defer></script>
-<script>
-(function() {
-    // Глобальный обработчик для кнопки переключения языка (работает всегда)
-    document.body.addEventListener('click', function(e) {
+  <script src="https://unpkg.com/i18next@21.10.0/dist/umd/i18next.min.js"></script>
+  <script src="https://unpkg.com/i18next-browser-languagedetector@7.0.0/dist/umd/i18nextBrowserLanguageDetector.min.js"></script>
+  <script src="https://unpkg.com/i18next-http-backend@1.4.1/i18nextHttpBackend.min.js"></script>
+  <script src="{{ url_for('static', path='js/i18n.js') }}" defer></script>
+  <script>
+    (function() {
+      document.body.addEventListener('click', function(e) {
         const btn = e.target.closest('#langToggle');
         if (!btn) return;
         e.preventDefault();
         const current = (typeof i18next !== 'undefined' && i18next.language) || localStorage.getItem('app_lang') || 'en';
         const newLang = current === 'ru' ? 'en' : 'ru';
         if (typeof window.changeLanguage === 'function') {
-            window.changeLanguage(newLang);
+          window.changeLanguage(newLang);
         } else {
-            // fallback – перезагрузка с параметром
-            window.location.href = window.location.pathname + '?lang=' + newLang;
+          window.location.href = window.location.pathname + '?lang=' + newLang;
         }
-    });
-})();
-</script>
-  
+      });
+    })();
+  </script>
+
   <script src="{{ url_for('static', path='js/spa-nav.js') }}" defer></script>
   {% block scripts %}{% endblock %}
 </body>
-
 </html>

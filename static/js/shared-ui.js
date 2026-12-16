@@ -57,6 +57,61 @@
 
   window.p3Toast = p3Toast;
 
+  // ========== Тема (глобально, переживает SPA-переходы) ==========
+  function syncThemeColorMeta(isLight) {
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', isLight ? '#f4f6fa' : '#0f1115');
+    const scheme = document.querySelector('meta[name="color-scheme"]');
+    if (scheme) scheme.setAttribute('content', isLight ? 'light' : 'dark');
+  }
+
+  function syncThemeIcons(isLight) {
+    const sunIcon = document.querySelector('.sun-icon');
+    const moonIcon = document.querySelector('.moon-icon');
+    if (sunIcon) sunIcon.classList.toggle('hidden', isLight);
+    if (moonIcon) moonIcon.classList.toggle('hidden', !isLight);
+  }
+
+  window.toggleTheme = function() {
+    const body = document.body;
+    const isLight = body.classList.toggle('light-theme');
+    try { localStorage.setItem('theme', isLight ? 'light' : 'dark'); } catch (e) {}
+    syncThemeIcons(isLight);
+    syncThemeColorMeta(isLight);
+    return isLight;
+  };
+
+  (function initThemeGlobal() {
+    let isLight = false;
+    try { isLight = (localStorage.getItem('theme') || 'dark') === 'light'; } catch (e) {}
+    if (isLight) document.body.classList.add('light-theme');
+    syncThemeIcons(isLight);
+    syncThemeColorMeta(isLight);
+  })();
+
+  // Один делегированный обработчик на документ: работает и после SPA-замены
+  // контента, и не дублируется со скриптами страниц.
+  if (!window._themeDelegated) {
+    window._themeDelegated = true;
+    document.addEventListener('click', (e) => {
+      const btn = e.target && e.target.closest ? e.target.closest('#themeToggleBtn') : null;
+      if (!btn) return;
+      e.preventDefault();
+      window.toggleTheme();
+    });
+  }
+
+  // After SPA navigation the profile markup is re-created with default icons;
+  // re-sync them with the persisted theme.
+  if (!window._themeNavBound) {
+    window._themeNavBound = true;
+    window.addEventListener('app:navigated', () => {
+      const isLight = document.body.classList.contains('light-theme');
+      syncThemeIcons(isLight);
+      syncThemeColorMeta(isLight);
+    });
+  }
+
   // ========== Менеджер диалогов ==========
   const dialogs = {
     settings: document.getElementById('settingsDialog'),

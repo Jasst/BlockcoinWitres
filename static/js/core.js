@@ -571,16 +571,54 @@
             const decrypted = await processMessageDecryption(data);
             const chatId = decrypted.chatId;
 
-            if (decrypted?.id) {
-                window.addMessageToCache(chatId, decrypted, 'end');
-            }
+            if (!decrypted?.id) return;
+            window.addMessageToCache(chatId, decrypted, 'end');
 
             if (!decrypted.is_mine) {
                 fetch(`/message/${decrypted.id}/delivered`, { method: 'POST' }).catch(() => {});
             }
 
-            if (window.onNewMessageReceived) {
+            const isCurrent = !!State.currentChatAddress && (
+                State.currentChatAddress === chatId ||
+                (!decrypted.isGroup && (
+                    decrypted.sender === State.currentChatAddress ||
+                    decrypted.recipient === State.currentChatAddress
+                ))
+            );
+
+            if (!isCurrent) {
+                let existingItem = null;
+                document.querySelectorAll('.conversation-item').forEach(el => {
+                    if (el.dataset.address === String(chatId)) existingItem = el;
+                });
+                if (!existingItem) {
+                    if (window.loadConversations) window.loadConversations();
+                } else {
+                    if (window.updateConversationPreview) {
+                        window.updateConversationPreview(chatId, decrypted.preview || t('new_message_preview'));
+                    }
+                    if (window.moveConversationToTop) window.moveConversationToTop(chatId);
+                }
+            }
+
+            if (isCurrent && window.onNewMessageReceived) {
                 window.onNewMessageReceived(decrypted);
+            }
+
+            if (window.NotificationManager) {
+                const previewText = (decrypted.content && !decrypted.content.startsWith('{'))
+                    ? decrypted.content.slice(0, 80)
+                    : (decrypted.fileUrl ? 'File' : 'New message');
+                window.NotificationManager.handleIncomingMessage?.({
+                    sender: decrypted.sender,
+                    sender_name: decrypted.sender_name,
+                    chatId: chatId,
+                    isGroup: !!(decrypted.isGroup || decrypted.group_id),
+                    content: previewText,
+                    preview: previewText,
+                    timestamp: decrypted.timestamp * 1000,
+                    messageId: decrypted.id
+                });
             }
             return;
         }
@@ -608,7 +646,7 @@
                 if (window.updateStatusIcon) window.updateStatusIcon(msgDiv, data.status);
                 const chatId = State.currentChatAddress;
                 const cached = window.getCachedMessages ? window.getCachedMessages(chatId) : [];
-                const cachedMsg = cached.find(m => m.id === data.message_id);
+                const cachedMsg = cached.find(m => String(m.id) === String(data.message_id));
                 if (cachedMsg) cachedMsg.status = data.status;
             }
             return;

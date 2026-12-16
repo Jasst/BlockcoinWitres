@@ -1,5 +1,5 @@
-"""
-config.py — Централизованная конфигурация приложения
+﻿"""
+config.py — централизованная конфигурация приложения
 """
 import os
 import secrets
@@ -70,19 +70,10 @@ MAX_MESSAGE_PAYLOAD_SIZE = int(os.getenv('MAX_MESSAGE_PAYLOAD_SIZE', 65536))
 ONLINE_TIMEOUT_SECONDS = int(os.getenv('ONLINE_TIMEOUT_SECONDS', 60))
 MINING_CHALLENGE_TTL = int(os.getenv('MINING_CHALLENGE_TTL', 60))
 
-# Easy Diffusion (локальная генерация изображений)
-EASYDIFFUSION_ENABLED = True
-EASYDIFFUSION_URL = os.getenv('EASYDIFFUSION_URL', 'http://localhost:9000')
-EASYDIFFUSION_TIMEOUT = int(os.getenv('EASYDIFFUSION_TIMEOUT', 160))
-EASYDIFFUSION_DEFAULT_STEPS = int(os.getenv('EASYDIFFUSION_STEPS', 20))
-EASYDIFFUSION_DEFAULT_WIDTH = int(os.getenv('EASYDIFFUSION_WIDTH', 512))
-EASYDIFFUSION_DEFAULT_HEIGHT = int(os.getenv('EASYDIFFUSION_HEIGHT', 512))
-
 MAX_ENCRYPTED_FILE_SIZE = int(os.getenv('MAX_ENCRYPTED_FILE_SIZE', 5 * 1024 * 1024))
 MAX_AUDIO_SIZE = int(os.getenv('MAX_AUDIO_SIZE', 2 * 1024 * 1024))
 
 # VAPID для push-уведомлений
-# config.py
 VAPID_PRIVATE_KEY = os.getenv('VAPID_PRIVATE_KEY', '').strip()
 VAPID_PUBLIC_KEY  = os.getenv('VAPID_PUBLIC_KEY', '').strip()
 VAPID_SUBJECT     = os.getenv('VAPID_SUBJECT', 'mailto:default@example.com').strip()
@@ -97,7 +88,7 @@ STAKING_FEE_INCREASE_STEP = 0.01
 MAX_STAKING_FEE = 0.9
 
 # ------------------------------
-# WebRTC / TURN (голосовые/видео звонки)
+# WebRTC / TURN (звонки/видео)
 # ------------------------------
 TURN_ENABLED = os.getenv('TURN_ENABLED', '1') == '1'
 STUN_SERVER = os.getenv('STUN_SERVER', 'stun:stun.l.google.com:19302')
@@ -108,7 +99,7 @@ TURN_PASSWORD = os.getenv('TURN_PASSWORD', '')
 TURN_REALM = os.getenv('TURN_REALM', 'blockchat.ru')
 TURN_CREDENTIAL_TTL = int(os.getenv('TURN_CREDENTIAL_TTL', '86400'))
 
-# Валидация критичных конфигов при старте
+# Валидация критичных настроек при старте
 def _validate_config():
     if VAPID_PRIVATE_KEY and not VAPID_PUBLIC_KEY:
         logging.error("CONFIG ERROR: VAPID_PRIVATE_KEY is set, but VAPID_PUBLIC_KEY is missing! Push will not work.")

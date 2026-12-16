@@ -1,0 +1,91 @@
+<section class="chat-panel" id="chatPanel">
+  <header class="chat-panel-header">
+    <button class="back-button" id="backToConversationsBtn" type="button" aria-label="Back to chats" data-i18n-aria-label="back_to_chats">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+    </button>
+
+    <div class="chat-header-main">
+      <div class="chat-header-avatar" id="chatHeaderAvatar" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+      </div>
+      <div class="title">
+        <span id="currentChatName" data-i18n="select_conversation">Select a conversation</span>
+        <span class="subtitle" id="chatSubtitle" data-i18n="chat_subtitle">Messages are end-to-end encrypted</span>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button id="callButton" class="btn-icon-oval hidden" type="button" title="Voice call" aria-label="Voice call" data-i18n-title="voice_call">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.15 12.81 19.79 19.79 0 0 1 1.08 4.16 2 2 0 0 1 3.06 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+      </button>
+      <button id="videoCallButton" class="btn-icon-oval hidden" type="button" title="Video call" aria-label="Video call" data-i18n-title="video_call">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
+      </button>
+
+      <div class="chat-menu-wrap">
+        <button id="chatMenuBtn" class="btn-icon-oval" type="button" title="Menu" aria-haspopup="menu" aria-expanded="false" aria-label="Chat menu" data-i18n-title="menu">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>
+        </button>
+        <div class="chat-menu" id="chatMenu" role="menu" aria-hidden="true">
+          <button id="addToContactsBtn" class="chat-menu-item" type="button" role="menuitem" disabled>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
+            <span data-i18n="add_to_contacts">Add to contacts</span>
+          </button>
+          <button id="clearConversationBtn" class="chat-menu-item chat-menu-item-danger" type="button" role="menuitem" disabled>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+            <span data-i18n="clear_chat">Clear chat</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="pinned-messages-bar" id="pinnedMessagesBar">
+    <div class="pinned-bar-inner">
+      <svg class="pinned-pin-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.8V4h6v6.8l2 2.2H7l2-2.2Z"/></svg>
+      <div class="pinned-bar-text">
+        <span class="pinned-bar-label" id="pinnedMessageLabel" data-i18n="pinned_message">Pinned message</span>
+        <span class="pinned-message-preview" id="pinnedMessagePreview"></span>
+      </div>
+      <button class="pinned-close-btn" id="unpinMessageBtn" type="button" title="Unpin" aria-label="Unpin message" data-i18n-title="unpin">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <div class="messages" id="messagesContainer" role="log" aria-live="polite">
+    <div class="empty-state chat-empty-state" id="emptyState">
+      <div class="empty-state-icon" aria-hidden="true">
+        <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+        </svg>
+      </div>
+      <p class="empty-state-title" data-i18n="select_chat_title">Select a chat</p>
+      <p class="empty-state-text" data-i18n="select_chat_text">Choose a conversation from the list or start a new one.</p>
+    </div>
+  </div>
+
+  <form class="input-area composer" id="messageForm" onsubmit="sendMessage(); return false;">
+    <div class="composer-inner">
+      <div class="composer-actions-left">
+        <input type="file" id="imageInput" accept="image/*" class="sr-only">
+        <button type="button" class="btn-icon-oval composer-btn" id="attachImageButton" disabled title="Attach image" aria-label="Attach image" data-i18n-title="attach_image">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.44 11.05l-9.19 9.19a6 6 0 1 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 1 1-2.83-2.83l8.49-8.48"/></svg>
+        </button>
+      </div>
+
+      <div class="composer-field">
+        <textarea id="messageContent" placeholder="Write a message..." rows="1" disabled aria-label="Message" data-i18n-placeholder="type_message" enterkeyhint="send" autocomplete="off" autocapitalize="sentences" spellcheck="true"></textarea>
+      </div>
+
+      <div class="composer-actions-right">
+        <button type="button" class="btn-icon-oval composer-btn" id="recordAudioButton" disabled title="Record voice message" aria-label="Record voice message" data-i18n-title="record_voice">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+        </button>
+        <button type="submit" class="btn-primary-oval composer-send" id="sendButton" disabled title="Send" aria-label="Send" data-i18n-title="send">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4Z"/></svg>
+        </button>
+      </div>
+    </div>
+  </form>
+</section>
