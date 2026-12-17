@@ -150,7 +150,10 @@
 
       // 3a. URL и классы body должны обновиться ДО выполнения скриптов
       // страницы: chat_scripts читает location.search (start_with) и body.page-chat.
-      if (push) history.pushState({ spa: 1 }, '', target.pathname + target.search);
+      if (push) {
+        history.pushState({ spa: 1 }, '', target.pathname + target.search);
+      }
+      lastRenderedUrl = target.pathname + target.search;
       document.body.classList.toggle('page-chat', target.pathname === '/chat');
       document.body.classList.remove('chat-open');
       document.body.classList.remove('kb-open');
@@ -214,8 +217,14 @@
     navigate(url.pathname + url.search);
   });
 
+  // URL of the currently rendered page (used to ignore same-URL history entries,
+  // e.g. the mobile chat-open state pushed by chat_scripts.html).
+  let lastRenderedUrl = location.pathname + location.search;
+
   window.addEventListener('popstate', () => {
-    navigate(location.pathname + location.search, false);
+    const cur = location.pathname + location.search;
+    if (cur === lastRenderedUrl) return;
+    navigate(cur, false);
   });
 
   // Programmatic navigation API (used by context-menu actions on pages

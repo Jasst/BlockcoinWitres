@@ -24,19 +24,36 @@
     };
   }
 
-  window.showConversationsList = function() {
+  function pushChatHistory() {
+    if (!isMobile()) return;
+    try {
+      if (history.state && history.state.chatPanel) return;
+      history.pushState({ chatPanel: true }, '', location.href);
+    } catch (e) {}
+  }
+
+  window.showConversationsList = function(fromPopstate) {
+    const wasOpen = document.body.classList.contains('chat-open');
     window._mobileWantsChat = false;
     document.body.classList.remove('chat-open');
     document.body.classList.remove('kb-open');
     const { conversationsPanel, chatPanel } = ensurePanelRefs();
     if (conversationsPanel) conversationsPanel.style.display = '';
     if (chatPanel) chatPanel.style.display = '';
+    // Close the extra history entry created when the chat was opened on mobile,
+    // so the system back gesture / browser back doesn't leave the /chat page.
+    if (!fromPopstate && wasOpen) {
+      try {
+        if (history.state && history.state.chatPanel) history.back();
+      } catch (e) {}
+    }
   };
 
   window.showChatPanel = function() {
     if (!isMobile()) return;
     window._mobileWantsChat = true;
     document.body.classList.add('chat-open');
+    pushChatHistory();
     const { conversationsPanel, chatPanel } = ensurePanelRefs();
     if (conversationsPanel) conversationsPanel.style.display = '';
     if (chatPanel) chatPanel.style.display = '';
@@ -48,7 +65,10 @@
     const wrappedSelect = function(address, name, isGroup) {
       if (address) {
         window._mobileWantsChat = true;
-        if (isMobile()) document.body.classList.add('chat-open');
+        if (isMobile()) {
+          document.body.classList.add('chat-open');
+          pushChatHistory();
+        }
       }
       return originalSelect.apply(this, arguments);
     };
@@ -140,11 +160,82 @@
         }
       }
     });
+
+    // System/browser back while a chat is open on mobile (Android back gesture/button,
+    // iOS edge swipe, browser Back): stay on /chat and return to the conversations list.
+    window.addEventListener('popstate', () => {
+      if (!isMobile()) return;
+      if (!document.body.classList.contains('page-chat')) return;
+      if (!document.body.classList.contains('chat-open')) return;
+      if (history.state && history.state.chatPanel) return;
+      if (typeof window.showConversationsList === 'function') window.showConversationsList(true);
+    });
+
+    // Swipe right to go back from an open chat to the conversations list (mobile).
+    let swStartX = 0, swStartY = 0, swTracking = false, swAxis = '', swEdge = false;
+    const canSwipeBack = () => isMobile()
+      && document.body.classList.contains('page-chat')
+      && document.body.classList.contains('chat-open')
+      && !document.body.classList.contains('kb-open');
+
+    document.addEventListener('touchstart', (e) => {
+      swTracking = false; swAxis = '';
+      if (!canSwipeBack() || !e.touches || e.touches.length !== 1) return;
+      const t = e.touches[0];
+      const target = e.target;
+      if (!target || !target.closest || !target.closest('#chatPanel')) return;
+      if (target.closest('input, textarea, select, button, a, audio, video, .chat-menu.open, .modal-overlay:not(.hidden), .pinned-messages-bar')) return;
+      const openOverlay = Array.from(document.querySelectorAll('.modal-overlay')).some(o => !o.classList.contains('hidden'));
+      if (openOverlay) return;
+      swEdge = t.clientX <= 64;
+      const inMessages = !!(target.closest('.messages') || target.closest('.chat-panel-header'));
+      if (!swEdge && !inMessages) return;
+      swTracking = true;
+      swStartX = t.clientX;
+      swStartY = t.clientY;
+    }, { passive: true });
+
+    document.addEventListener('touchmove', (e) => {
+      if (!swTracking) return;
+      if (!e.touches || e.touches.length !== 1) { swTracking = false; return; }
+      const t = e.touches[0];
+      const dx = t.clientX - swStartX;
+      const dy = t.clientY - swStartY;
+      if (!swAxis) {
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+        swAxis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+        if (swAxis === 'y') { swTracking = false; return; }
+      }
+      // Horizontal drag inside the chat: stop the browser/OS from treating it
+      // as a back-navigation / overscroll gesture.
+      if (swAxis === 'x' && e.cancelable) {
+        try { e.preventDefault(); } catch (err) {}
+      }
+    }, { passive: false });
+
+    document.addEventListener('touchend', (e) => {
+      if (!swTracking) return;
+      const wasEdge = swEdge;
+      swTracking = false;
+      if (swAxis !== 'x') return;
+      const t = (e.changedTouches && e.changedTouches[0]) || null;
+      if (!t) return;
+      const dx = t.clientX - swStartX;
+      const dy = t.clientY - swStartY;
+      const minDx = wasEdge ? 44 : 110;
+      if (dx >= minDx && dx > Math.abs(dy) * 1.5 && canSwipeBack()) {
+        // Prevent ghost click after the gesture
+        if (e.cancelable) { try { e.preventDefault(); } catch (err) {} }
+        if (typeof window.showConversationsList === 'function') window.showConversationsList();
+      }
+    }, { passive: false });
+
+    document.addEventListener('touchcancel', () => { swTracking = false; swAxis = ''; }, { passive: true });
   }
 
   // Initial layout for mobile: no chat open unless start_with will open one.
   if (isMobile() && !window.location.search.includes('start_with')) {
-    window.showConversationsList();
+    window.showConversationsList(true);
   }
 })();
 </script>
