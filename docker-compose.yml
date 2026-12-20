@@ -10,7 +10,9 @@ services:
       - C:/nginx/ssl:/etc/nginx/ssl:ro
       - C:/nginx/html:/usr/share/nginx/html:ro
     extra_hosts:
-      - "host.docker.internal:host-gateway"
+      # IPv4 gateway only: host-gateway also adds an unreachable IPv6 address,
+      # which makes nginx randomly fail upstream requests with "Network unreachable".
+      - "host.docker.internal:192.168.65.254"
     depends_on:
       db:
         condition: service_healthy
@@ -22,10 +24,11 @@ services:
     image: coturn/coturn:latest
     container_name: Dark-coturn
     ports:
-      - "3479:3479"
-      - "3479:3479/udp"
-      - "5350:5350"
-      - "49601-49990:49601-49990/udp"
+      - "3478:3478/tcp"
+      - "3478:3478/udp"
+      - "5349:5349/tcp"
+      - "5349:5349/udp"
+      - "49160-49200:49160-49200/udp"
     volumes:
       - ./turnserver.conf:/etc/turnserver.conf:ro
       - C:/nginx/ssl:/etc/nginx/ssl:ro
