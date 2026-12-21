@@ -216,6 +216,8 @@
         return new Promise((resolve) => {
             const modal = document.createElement('div');
             modal.className = 'modal-overlay';
+            modal.id = 'unlockWalletModal';
+            modal.dataset.locked = 'true';
             modal.style.zIndex = '10000';
             modal.innerHTML = `
                 <div class="modal" style="max-width:400px;">
@@ -237,6 +239,20 @@
             const errorDiv = modal.querySelector('#unlockError');
             const confirmBtn = modal.querySelector('#confirmUnlock');
             const cancelBtn = modal.querySelector('#cancelUnlock');
+
+            // Prevent accidental dismiss (Esc/backdrop) — only explicit logout or successful unlock.
+            modal.addEventListener('click', (e) => {
+                if (e.target === modal) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                }
+            });
+            modal.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                }
+            });
 
             const attemptUnlock = async () => {
                 const pwd = passwordInput.value;

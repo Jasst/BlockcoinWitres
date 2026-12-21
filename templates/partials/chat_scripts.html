@@ -108,6 +108,7 @@
       const overlay = e.target.classList && e.target.classList.contains('modal-overlay') ? e.target : null;
       if (overlay) {
         if (overlay.id === 'callModal' || overlay.id === 'incomingCallModal') return;
+        if (overlay.id === 'unlockWalletModal' || overlay.dataset.locked === 'true') return;
         if (overlay.id === 'newChatModal' && typeof window.closeNewChatModal === 'function') return window.closeNewChatModal();
         if (overlay.id === 'imageModal' && typeof window.closeImageModal === 'function') return window.closeImageModal();
         overlay.classList.add('hidden');
@@ -152,7 +153,11 @@
           menu.setAttribute('aria-hidden', 'true');
         }
         const openOverlay = Array.from(document.querySelectorAll('.modal-overlay'))
-          .find(o => !o.classList.contains('hidden') && o.id !== 'callModal' && o.id !== 'incomingCallModal');
+          .find(o => !o.classList.contains('hidden')
+            && o.id !== 'callModal'
+            && o.id !== 'incomingCallModal'
+            && o.id !== 'unlockWalletModal'
+            && o.dataset.locked !== 'true');
         if (openOverlay) {
           if (openOverlay.id === 'newChatModal' && typeof window.closeNewChatModal === 'function') return window.closeNewChatModal();
           if (openOverlay.id === 'imageModal' && typeof window.closeImageModal === 'function') return window.closeImageModal();

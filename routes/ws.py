@@ -256,6 +256,8 @@ async def websocket_endpoint(
                 target = data.get('target')
                 call_id = data.get('call_id')
                 sdp = data.get('sdp')
+                is_restart = bool(data.get('is_restart'))
+                is_video = bool(data.get('video'))
 
                 if not target or not call_id or not sdp:
                     logger.warning(f"Missing fields in call_offer: target={target}, call_id={call_id}, sdp={sdp is not None}")
@@ -277,21 +279,32 @@ async def websocket_endpoint(
                     from_name = user_id[:10]
 
                 async with manager._calls_lock:
-                    manager.calls[call_id] = {
-                        'from': user_id,
-                        'to': target,
-                        'state': 'offer_sent',
-                        'created_at': time.time(),
-                        'offer_sdp': sdp,
-                        'from_name': from_name,
-                        'ice_candidates': []
-                    }
+                    existing = manager.calls.get(call_id)
+                    if is_restart and existing:
+                        existing['offer_sdp'] = sdp
+                        existing['state'] = 'offer_sent'
+                        existing['updated_at'] = time.time()
+                        # keep ice_candidates for late joiners but reset so stale ones don't pile up
+                        existing['ice_candidates'] = []
+                    else:
+                        manager.calls[call_id] = {
+                            'from': user_id,
+                            'to': target,
+                            'state': 'offer_sent',
+                            'created_at': time.time(),
+                            'offer_sdp': sdp,
+                            'from_name': from_name,
+                            'ice_candidates': [],
+                            'video': is_video
+                        }
                 delivered = await manager.send_personal_message(target, {
                     'type': 'incoming_call',
                     'call_id': call_id,
                     'from': user_id,
                     'sdp': sdp,
-                    'from_name': from_name
+                    'from_name': from_name,
+                    'is_restart': is_restart,
+                    'video': is_video
                 })
                 if not delivered:
                     # Адресат не в сети: клиент не сможет записать пропущенный звонок сам,
@@ -338,7 +351,8 @@ async def websocket_endpoint(
                             'from': call_info['from'],
                             'sdp': call_info['offer_sdp'],
                             'from_name': call_info.get('from_name', call_info['from'][:10]),
-                            'candidates': call_info.get('ice_candidates', [])
+                            'candidates': call_info.get('ice_candidates', []),
+                            'video': bool(call_info.get('video', False))
                         })
                     except Exception as e:
                         logger.error(f"Failed to send get_call response: {e}")
@@ -355,8 +369,13 @@ async def websocket_endpoint(
                 if not target or not call_id:
                     continue
                 async with manager._calls_lock:
-                    if call_id in manager.calls:
-                        manager.calls[call_id]['state'] = 'answered'
+                    call_info = manager.calls.get(call_id)
+                    if call_info:
+                        # Only the callee should answer; ignore mismatched sender/target
+                        if call_info.get('to') != user_id or call_info.get('from') != target:
+                            logger.warning(f"call_answer mismatch for {call_id}: sender={user_id[:8]} target={target[:8]}")
+                            continue
+                        call_info['state'] = 'answered'
                 await manager.send_personal_message(target, {
                     'type': 'call_answer',
                     'call_id': call_id,
@@ -374,6 +393,10 @@ async def websocket_endpoint(
                 async with manager._calls_lock:
                     call_info = manager.calls.get(call_id)
                     if call_info:
+                        participants = {call_info.get('from'), call_info.get('to')}
+                        if user_id not in participants or target not in participants:
+                            logger.warning(f"call_ice mismatch for {call_id}")
+                            continue
                         call_info.setdefault('ice_candidates', []).append(candidate)
 
                 await manager.send_personal_message(target, {
@@ -387,6 +410,12 @@ async def websocket_endpoint(
                 target = data.get('target')
                 call_id = data.get('call_id')
                 async with manager._calls_lock:
+                    call_info = manager.calls.get(call_id)
+                    if call_info:
+                        participants = {call_info.get('from'), call_info.get('to')}
+                        if user_id not in participants or (target and target not in participants):
+                            logger.warning(f"call_hangup mismatch for {call_id}")
+                            continue
                     manager.calls.pop(call_id, None)
                 if target:
                     await manager.send_personal_message(target, {
@@ -399,15 +428,23 @@ async def websocket_endpoint(
             elif msg_type == 'call_reject':
                 target = data.get('target')
                 call_id = data.get('call_id')
+                reason = data.get('reason') or 'rejected'
                 async with manager._calls_lock:
+                    call_info = manager.calls.get(call_id)
+                    if call_info:
+                        participants = {call_info.get('from'), call_info.get('to')}
+                        if user_id not in participants or (target and target not in participants):
+                            logger.warning(f"call_reject mismatch for {call_id}")
+                            continue
                     manager.calls.pop(call_id, None)
                 if target:
                     await manager.send_personal_message(target, {
                         'type': 'call_reject',
                         'call_id': call_id,
-                        'from': user_id
+                        'from': user_id,
+                        'reason': reason
                     })
-                    logger.debug(f"Call reject {call_id} from {user_id[:8]} to {target[:8]}")
+                    logger.debug(f"Call reject {call_id} from {user_id[:8]} to {target[:8]} reason={reason}")
 
     except WebSocketDisconnect:
         logger.info(f"WebSocket disconnected for {user_id[:16]}")
