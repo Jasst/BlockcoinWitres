@@ -24,7 +24,7 @@
             this.currentPartner = null;
             this.currentPartnerName = null;
             this.isInitiator = false;
-            this.isAudioOnly = true;         // true = только аудио, false = видео
+            this.isAudioOnly = true;
             this.iceServers = [];
             this.isMuted = false;
             this.isSpeakerEnabled = false;
@@ -37,27 +37,31 @@
             this._visibilityHandler = null;
             this._incomingModalObserver = null;
 
-            // Буфер для ICE candidates
+            // ICE buffers
             this.pendingCandidates = [];
             this.pendingAnswer = null;
 
-            // Таймер разговора
+            // Call timer
             this.callStartTime = null;
             this.callDurationInterval = null;
 
-            // Флаг: соединение в процессе установки
+            // Connection setup state
             this.isEstablishing = false;
             this._disconnectTimer = null;
             this._connectTimeout = null;
 
-            // Для управления видео
-            this.isVideoEnabled = false;      // показывает, включена ли камера в данный момент
+            // Video state
+            this.isVideoEnabled = false;
             this._initialized = false;
 
-            // ── НОВЫЕ СВОЙСТВА ДЛЯ ИСТОРИИ ЗВОНКОВ ──
-            this.lastCallStartTime = null;     // момент установки соединения (для длительности)
-            this.currentCallType = null;       // 'audio' или 'video'
-            this.currentCallDirection = null;  // 'incoming' или 'outgoing'
+            // Call metadata for history
+            this.lastCallStartTime = null;
+            this.currentCallType = null;       // 'audio' | 'video'
+            this.currentCallDirection = null;  // 'incoming' | 'outgoing'
+
+            // Glare / renegotiation
+            this._lastOffer = null;
+            this._renegotiating = false;
         }
 
         // ========== i18n и таймеры ==========
@@ -105,6 +109,31 @@
             const elapsed = Date.now() - this.callStartTime;
             const formatted = this.formatDuration(elapsed);
             this.setDurationText(formatted);
+        }
+
+        getMyAddress() {
+            return (window.State?.userAddress || window.currentUserAddress || document.querySelector('meta[name="user-address"]')?.content || '').toString();
+        }
+
+        // Glare resolution for simultaneous A->B and B->A calls.
+        // Deterministic: the peer with the lexicographically smaller address yields.
+        shouldYieldToIncoming(fromAddress, incomingCallId = '') {
+            const me = this.getMyAddress();
+            const other = String(fromAddress || '');
+            if (me && other && me !== other) return me < other;
+            // Fallback: compare call IDs (both sides know both values).
+            const mine = String(this.currentCallId || '');
+            const theirs = String(incomingCallId || '');
+            if (mine && theirs && mine !== theirs) return mine < theirs;
+            return false;
+        }
+
+        hasActiveCall() {
+            return !!(this.currentCallId && this.pc);
+        }
+
+        isCallWith(partnerAddress) {
+            return !!(this.currentPartner && partnerAddress && this.currentPartner === partnerAddress);
         }
 
         setDurationText(text) {
@@ -364,21 +393,62 @@
         }
 
         // ========== Полный перезапуск звонка (только для инициатора) ==========
+        // ========== Full reconnect (initiator renegotiates, callee waits) ==========
         async restartCallFull() {
             if (!this.currentPartner || !this.currentCallId) return;
             if (!this.isInitiator) {
-                console.warn('[CallManager] Incoming call lost after sleep – ending call');
-                this.endCall();
-                window.NotificationManager?.showToast('Call lost due to connection timeout', 'error');
+                console.warn('[CallManager] Incoming call lost after sleep ? waiting for peer to renegotiate');
+                this.updateCallStatus('connecting');
+                this.setCallUiState('connecting');
+                window.NotificationManager?.showToast(this.t('call_reconnecting', 'Connection lost. Waiting for reconnect...'), 'warning');
                 return;
             }
             const partner = this.currentPartner;
-            const isAudioOnly = this.isAudioOnly;
-            const partnerName = this.currentPartnerName;
-            console.log('[CallManager] FULL RESTART CALL', this.currentCallId);
-            this.endCall();
-            await new Promise(resolve => setTimeout(resolve, 300));
-            await this.makeCall(partner, !isAudioOnly, partnerName);
+            const callId = this.currentCallId;
+            const isVideo = !this.isAudioOnly;
+            console.log('[CallManager] FULL RESTART (renegotiate) call', callId);
+
+            try {
+                this.isEstablishing = true;
+                this.updateCallStatus('connecting');
+                this.setCallUiState('connecting');
+
+                // Recreate peer connection but keep call id/partner.
+                if (this.pc) {
+                    this.pc.onconnectionstatechange = null;
+                    this.pc.oniceconnectionstatechange = null;
+                    this.pc.onicegatheringstatechange = null;
+                    this.pc.onicecandidate = null;
+                    this.pc.ontrack = null;
+                    try { this.pc.close(); } catch (_) {}
+                    this.pc = null;
+                }
+                this.pendingCandidates = [];
+                this.pendingAnswer = null;
+
+                const stream = await this.getUserMedia();
+                this.createPeerConnection();
+                stream.getTracks().forEach(track => this.pc.addTrack(track, stream));
+
+                const offer = await this.pc.createOffer({ iceRestart: true });
+                offer.sdp = this.preferOpusCodec(offer.sdp);
+                await this.pc.setLocalDescription(offer);
+
+                window.wsClient?.send({
+                    type: 'call_offer',
+                    target: partner,
+                    call_id: callId,
+                    sdp: offer,
+                    video: isVideo,
+                    is_restart: true
+                });
+                console.log('[CallManager] Full restart offer sent');
+            } catch (err) {
+                console.error('[CallManager] FULL RESTART failed:', err);
+                window.NotificationManager?.showToast(this.t('call_reconnect_failed', 'Reconnect failed'), 'error');
+            } finally {
+                setTimeout(() => { if (this.isEstablishing) this.isEstablishing = false; }, 5000);
+            }
         }
 
         // ========== Кодек Opus (для аудио) ==========
@@ -559,10 +629,12 @@
 
         // ========== Управление отображением видео в модалке ==========
         showVideoContainer(show) {
-            const container = document.querySelector('.call-video-container');
+            const container = document.getElementById('callVideoContainer') || document.querySelector('#callModal .call-video-container');
             if (container) container.style.display = show ? 'block' : 'none';
-            const avatar = document.querySelector('.call-avatar');
-            if (avatar) avatar.style.display = show ? 'none' : 'block';
+            const voiceVisual = document.getElementById('callVoiceVisual');
+            if (voiceVisual) voiceVisual.style.display = show ? 'none' : 'flex';
+            const avatar = document.getElementById('callAvatar');
+            if (avatar) avatar.style.display = show ? 'none' : '';
             this.updateModalSize();
         }
 
@@ -913,6 +985,78 @@
         }
 
         // ========== Обработка ответа (SDP) ==========
+        // ========== Renegotiation (ICE restart / reconnect) ==========
+        async handleRemoteOfferRenegotiation({ callId, from, sdp, isVideo, candidates }) {
+            try {
+                if (!this.pc || this.pc.connectionState === 'closed') {
+                    console.warn('[CallManager] Renegotiation but no/closed PC, falling back to full answer');
+                    await this.answerCall(callId, from, sdp, this.currentPartnerName || '', !!isVideo);
+                    return;
+                }
+
+                console.log('[CallManager] Applying renegotiation offer, signalingState=', this.pc.signalingState, 'pcState=', this.pc.connectionState);
+
+                let offer = sdp;
+                if (typeof offer === 'string') {
+                    try { offer = JSON.parse(offer); } catch (e) { /* keep as-is */ }
+                }
+                if (!offer || !offer.sdp) {
+                    console.warn('[CallManager] Renegotiation offer missing SDP');
+                    return;
+                }
+
+                // If our PC is in a bad state (failed/disconnected), rebuild it as answerer.
+                const pcState = this.pc.connectionState;
+                const iceState = this.pc.iceConnectionState;
+                if (pcState === 'failed' || iceState === 'failed' || pcState === 'disconnected') {
+                    console.warn('[CallManager] PC is in bad state during renegotiation, rebuilding as answerer');
+                    await this.answerCall(callId, from, offer, this.currentPartnerName || '', !!isVideo);
+                    return;
+                }
+
+                // Glare during renegotiation: both sides sent offers.
+                if (this.pc.signalingState === 'have-local-offer') {
+                    if (!this.shouldYieldToIncoming(from, callId)) {
+                        console.warn('[CallManager] Ignoring renegotiation offer due to glare (we keep our offer)');
+                        return;
+                    }
+                    try {
+                        await this.pc.setLocalDescription({ type: 'rollback' });
+                    } catch (e) {
+                        console.warn('[CallManager] rollback failed, falling back to re-answer flow', e);
+                        await this.answerCall(callId, from, offer, this.currentPartnerName || '', !!isVideo);
+                        return;
+                    }
+                }
+
+                this._lastOffer = offer;
+                this.updateCallStatus('connecting');
+                await this.pc.setRemoteDescription(new RTCSessionDescription(offer));
+                if (Array.isArray(candidates) && candidates.length) {
+                    for (const c of candidates) this.handleRemoteIce(c);
+                }
+                this.flushPendingCandidates();
+
+                const answer = await this.pc.createAnswer();
+                answer.sdp = this.preferOpusCodec(answer.sdp);
+                await this.pc.setLocalDescription(answer);
+
+                window.wsClient?.send({
+                    type: 'call_answer',
+                    target: from,
+                    call_id: callId,
+                    sdp: answer
+                });
+                console.log('[CallManager] Renegotiation answer sent');
+            } catch (err) {
+                console.error('[CallManager] Renegotiation failed:', err);
+                // Last resort: full re-answer
+                try {
+                    await this.answerCall(callId, from, sdp, this.currentPartnerName || '', !!isVideo);
+                } catch (_) {}
+            }
+        }
+
         handleRemoteAnswer(answerSdp) {
             if (!this.pc || !this.pc.localDescription) {
                 console.warn('[CallManager] handleRemoteAnswer: pc not ready, buffering answer');
@@ -1080,9 +1224,9 @@
 
 
         // ========== Завершение звонка (с сохранением истории) ==========
-        endCall() {
-            // --- СОХРАНЯЕМ ИСТОРИЮ ПЕРЕД ОСТАНОВКОЙ ВСЕХ ПОТОКОВ ---
-            if (this.currentPartner && this.currentCallId) {
+        endCall(silent = false, remote = false) {
+            // Save call history (skip when silently replacing the call during glare resolution)
+            if (!this._suppressHangupNotify && this.currentPartner && this.currentCallId) {
                 // Определяем статус звонка
                 let status = 'missed';
                 if (this.pc && this.pc.connectionState === 'connected') {
@@ -1122,7 +1266,7 @@
             this.closeMedia();
             this.pendingCandidates = [];
             this.pendingAnswer = null;
-            if (this.currentPartner && this.currentCallId) {
+            if (!silent && !remote && !this._suppressHangupNotify && this.currentPartner && this.currentCallId) {
                 window.wsClient?.send({ type: 'call_hangup', target: this.currentPartner, call_id: this.currentCallId });
             }
             this.currentPartner = null;
@@ -1134,9 +1278,12 @@
             this.isCompactMode = false;
             this.isEstablishing = false;
             this.isVideoEnabled = false;
+            this._renegotiating = false;
             // Сбрасываем время соединения
             this.lastCallStartTime = null;
-            window.NotificationManager?.showToast(this.t('call_ended'), 'info');
+            if (!silent) {
+                window.NotificationManager?.showToast(this.t('call_ended'), 'info');
+            }
         }
 
         // ========== Отклонение входящего звонка ==========
@@ -1175,6 +1322,7 @@
             this.isCompactMode = false;
             this.hideMiniWidget();
             this.addOutsideClickListener();
+            this.setCallUiState(state === 'outgoing' ? 'calling' : (this.pc?.connectionState === 'connected' ? 'connected' : 'connecting'));
 
             const avatarEl = document.getElementById('callAvatar');
             const nameEl   = document.getElementById('callPartnerName');
@@ -1228,9 +1376,30 @@
                 }
             }
 
-            this.isMuted = false;
-            this.isSpeakerEnabled = false;
-            this.isVideoEnabled = !this.isAudioOnly;
+            // Preserve mute/speaker/video state when restoring the modal (e.g. expand from mini).
+            if (state === 'outgoing' || state === 'incoming') {
+                this.isMuted = false;
+                this.isSpeakerEnabled = false;
+                this.isVideoEnabled = !this.isAudioOnly;
+            } else {
+                // Reflect actual track states
+                if (this.localStream) {
+                    const audioTrack = this.localStream.getAudioTracks()[0];
+                    if (audioTrack) this.isMuted = !audioTrack.enabled;
+                    const videoTrack = this.localStream.getVideoTracks()[0];
+                    if (videoTrack) this.isVideoEnabled = videoTrack.enabled;
+                }
+            }
+            // Sync toggle visuals
+            const muteIcon = document.getElementById('muteIcon');
+            if (muteIcon) muteIcon.src = this.isMuted ? '/static/icons/Mic-off.png' : '/static/icons/Mic.png';
+            if (muteBtn) muteBtn.classList.toggle('active', this.isMuted);
+            if (speakerBtn && !this.isIOS) speakerBtn.classList.toggle('active', this.isSpeakerEnabled);
+            if (videoToggleBtn && !this.isAudioOnly) {
+                const videoIcon = document.getElementById('videoIcon');
+                if (videoIcon) videoIcon.src = this.isVideoEnabled ? '/static/icons/Video.png' : '/static/icons/NoVideo.png';
+                videoToggleBtn.classList.toggle('active', !this.isVideoEnabled);
+            }
             this.updateLocalizedTexts();
             this.updateModalSize();
 
@@ -1258,7 +1427,10 @@
             if (!this.isCompactMode) return;
             this.isCompactMode = false;
             this.hideMiniWidget();
-            this.showCallModal('active', this.t('call_connected'));
+            const st = this.pc?.connectionState === 'connected' ? 'connected' : (this.isInitiator ? 'calling' : 'connecting');
+            const label = st === 'connected' ? this.t('call_connected') : (st === 'calling' ? this.t('call_calling') : this.t('call_connecting'));
+            this.showCallModal('active', label);
+            this.setCallUiState(st);
         }
 
         showMiniWidget() {
@@ -1268,7 +1440,13 @@
             const nameSpan = document.getElementById('miniName');
             const statusSpan = document.getElementById('miniStatus');
             if (nameSpan)   nameSpan.textContent   = this.currentPartnerName || 'Call';
-            if (statusSpan) statusSpan.textContent  = this.t('call_connected');
+            if (statusSpan) {
+                const st = this.pc?.connectionState;
+                statusSpan.textContent = st === 'connected' ? this.t('call_connected')
+                    : (this.isInitiator ? this.t('call_calling') : this.t('call_connecting'));
+            }
+            const st = this.pc?.connectionState === 'connected' ? 'connected' : (this.isInitiator && !this.lastCallStartTime ? 'calling' : 'connecting');
+            this.setCallUiState(st);
             this.updateLocalizedTexts();
         }
 
@@ -1277,18 +1455,42 @@
         }
 
         // ========== Обновление статуса в интерфейсе ==========
+        setCallUiState(state) {
+            const modal = document.getElementById('callModal');
+            const avatar = document.getElementById('callAvatar');
+            const mini = document.getElementById('callMiniWidget');
+            const states = ['is-calling', 'is-connecting', 'is-connected', 'is-ended'];
+            [modal?.querySelector('.call-modal'), avatar, mini].forEach(el => {
+                if (!el) return;
+                states.forEach(s => el.classList.remove(s));
+            });
+            const cls = state === 'connected' ? 'is-connected'
+                : state === 'calling' ? 'is-calling'
+                : state === 'connecting' ? 'is-connecting'
+                : state === 'ended' ? 'is-ended' : '';
+            if (cls) {
+                modal?.querySelector('.call-modal')?.classList.add(cls);
+                avatar?.classList.add(cls);
+                mini?.classList.add(cls);
+            }
+        }
+
         updateCallStatus(status) {
             const statusEl = document.getElementById('callStatusText');
             if (statusEl) {
                 if (status === 'connected')        statusEl.textContent = this.t('call_connected');
                 else if (status === 'calling')     statusEl.textContent = this.t('call_calling');
                 else if (status === 'connecting')  statusEl.textContent = this.t('call_connecting');
+                else if (status === 'ended')       statusEl.textContent = this.t('call_ended', 'Call ended');
                 else                               statusEl.textContent = this.t('call_connecting');
             }
             const miniStatus = document.getElementById('miniStatus');
             if (miniStatus) {
-                miniStatus.textContent = status === 'connected' ? this.t('call_connected') : this.t('call_connecting');
+                miniStatus.textContent = status === 'connected' ? this.t('call_connected')
+                    : status === 'calling' ? this.t('call_calling')
+                    : this.t('call_connecting');
             }
+            this.setCallUiState(status);
         }
 
         hideCallModal() {
@@ -1302,6 +1504,13 @@
             this.playIncomingSound();
             const modal = document.getElementById('incomingCallModal');
             if (!modal) return;
+            if (this._incomingTimeout) { clearTimeout(this._incomingTimeout); this._incomingTimeout = null; }
+            this._incomingTimeout = setTimeout(() => {
+                if (this._pendingIncoming && this._pendingIncoming.callId === callId && !this._pendingIncoming.answered) {
+                    console.warn('[CallManager] Incoming call timeout');
+                    this.hideIncomingModal();
+                }
+            }, 45000);
             // Запоминаем входящий звонок: если его не примут, запишем как пропущенный
             this._pendingIncoming = {
                 callId, from,
@@ -1332,6 +1541,8 @@
             modal.dataset.from = from;
             modal.dataset.offerSdp = JSON.stringify(offerSdp);
             modal.dataset.video = isVideoFlag ? 'true' : 'false';
+            modal.querySelector('.call-modal')?.classList.add('is-ringing');
+            modal.querySelector('.call-avatar')?.classList.add('is-ringing');
             this.currentPartnerName = fromName || from.slice(0,16) + '…';
             // ИСПРАВЛЕНИЕ: сохраняем оффер для возможного повторного ответа
             this._lastOffer = offerSdp;
@@ -1376,10 +1587,16 @@
 
             const fromLabel = modal.querySelector('.call-status');
             if (fromLabel) {
-                fromLabel.innerHTML = `<span>${this.t('call_from')}</span> <strong id="incomingCallerName">${this.currentPartnerName}</strong>`;
+                fromLabel.textContent = '';
+                const labelSpan = document.createElement('span');
+                labelSpan.textContent = this.t('call_from');
+                const nameStrong = document.createElement('strong');
+                nameStrong.id = 'incomingCallerName';
+                nameStrong.textContent = this.currentPartnerName || '';
+                fromLabel.append(labelSpan, ' ', nameStrong);
             }
             const incomingTitle = modal.querySelector('.call-name');
-            if (incomingTitle) incomingTitle.textContent = this.t('incoming_call');
+            if (incomingTitle) incomingTitle.textContent = isVideoFlag ? this.t('incoming_video_call', 'Incoming video call') : this.t('incoming_call', 'Incoming call');
 
             this.updateLocalizedTexts();
 
@@ -1422,6 +1639,8 @@
         }
 
         hideIncomingModal() {
+            if (this._incomingTimeout) { clearTimeout(this._incomingTimeout); this._incomingTimeout = null; }
+            this.stopIncomingSound();
             const p = this._pendingIncoming;
             this._pendingIncoming = null;
             if (p && !p.answered && p.from) {
@@ -1433,7 +1652,11 @@
                 this._incomingModalObserver = null;
             }
             const modal = document.getElementById('incomingCallModal');
-            if (modal) modal.classList.add('hidden');
+            if (modal) {
+                modal.classList.add('hidden');
+                modal.querySelector('.call-modal')?.classList.remove('is-ringing');
+                modal.querySelector('.call-avatar')?.classList.remove('is-ringing');
+            }
         }
 
         // ========== Обновление локализованных надписей ==========
@@ -1472,7 +1695,12 @@
             if (incomingModal && !incomingModal.classList.contains('hidden')) {
                 const fromLabel = incomingModal.querySelector('.call-status');
                 if (fromLabel && this.currentPartnerName) {
-                    fromLabel.innerHTML = `<span>${this.t('call_from')}</span> <strong>${this.currentPartnerName}</strong>`;
+                    fromLabel.textContent = '';
+                    const labelSpan = document.createElement('span');
+                    labelSpan.textContent = this.t('call_from');
+                    const nameStrong = document.createElement('strong');
+                    nameStrong.textContent = this.currentPartnerName;
+                    fromLabel.append(labelSpan, ' ', nameStrong);
                 }
                 const incomingTitle = incomingModal.querySelector('.call-name');
                 if (incomingTitle) incomingTitle.textContent = this.t('incoming_call');
@@ -1494,33 +1722,75 @@
     window.CallManager.init();
 
     // ========== Глобальный обработчик сигналов WebSocket ==========
-    window.handleCallSignal = (data) => {
-        const { type, call_id, from, sdp, candidate, from_name, candidates, video } = data;
+    window.handleCallSignal = async (data) => {
+        const { type, call_id, from, sdp, candidate, from_name, candidates, video, is_restart, reason } = data;
+        const cm = window.CallManager;
 
-        if (call_id && window.CallManager.currentCallId && call_id !== window.CallManager.currentCallId) {
-            console.warn('[CallManager] stale signal ignored. current:', window.CallManager.currentCallId, 'received:', call_id);
+        // For signals that belong to a different active call, ignore (except glare resolution below).
+        const isSameCall = !cm.currentCallId || !call_id || call_id === cm.currentCallId;
+
+        if (type === 'incoming_call') {
+            const restart = !!is_restart;
+            const fromSamePartner = cm.isCallWith(from);
+
+            // Renegotiation / ICE restart: same partner and (explicit restart or same call id)
+            if (cm.hasActiveCall() && fromSamePartner && (restart || call_id === cm.currentCallId)) {
+                console.log('[CallManager] Renegotiation offer received');
+                await cm.handleRemoteOfferRenegotiation({ callId: call_id, from, sdp, isVideo: !!video, candidates: candidates || [] });
+                return;
+            }
+
+            // Glare: both sides called each other at the same time.
+            if (cm.hasActiveCall() && fromSamePartner && cm.isInitiator && cm.pc?.connectionState !== 'connected') {
+                if (cm.shouldYieldToIncoming(from, call_id)) {
+                    console.warn('[CallManager] Glare detected: yielding to incoming offer from', (from || '').slice(0, 10));
+                    cm._suppressHangupNotify = true;
+                    try { cm.endCall(true); } finally { cm._suppressHangupNotify = false; }
+                    cm.showIncomingCallModal(call_id, from, sdp, from_name, candidates || [], !!video);
+                } else {
+                    console.warn('[CallManager] Glare detected: ignoring incoming offer (we win)');
+                    window.wsClient?.send({ type: 'call_reject', target: from, call_id: call_id, reason: 'glare' });
+                }
+                return;
+            }
+
+            // Already in a different call.
+            if (cm.hasActiveCall()) {
+                console.warn('[CallManager] Busy: rejecting incoming call from', (from || '').slice(0, 10));
+                window.wsClient?.send({ type: 'call_reject', target: from, call_id: call_id, reason: 'busy' });
+                return;
+            }
+
+            cm.showIncomingCallModal(call_id, from, sdp, from_name, candidates || [], !!video);
             return;
         }
 
-        if (type === 'incoming_call') {
-            if (window.CallManager.currentCallId) {
-                console.warn('[CallManager] Already in call, rejecting incoming');
-                window.wsClient?.send({ type: 'call_reject', target: from, call_id: call_id });
-                return;
-            }
-            window.CallManager.showIncomingCallModal(call_id, from, sdp, from_name, candidates || [], video || false);
+        if (!isSameCall) {
+            console.warn('[CallManager] stale signal ignored. current:', cm.currentCallId, 'received:', call_id, 'type:', type);
+            return;
         }
-        else if (type === 'call_answer') {
-            window.CallManager.handleRemoteAnswer(sdp);
+
+        if (type === 'call_answer') {
+            cm.handleRemoteAnswer(sdp);
         }
         else if (type === 'call_ice') {
-            window.CallManager.handleRemoteIce(candidate);
+            cm.handleRemoteIce(candidate);
         }
         else if (type === 'call_hangup') {
-            window.CallManager.endCall();
+            if (!cm.currentCallId) return;
+            cm.endCall(false, true);
         }
         else if (type === 'call_reject') {
-            window.CallManager.endCall();
+            if (reason === 'busy') {
+                window.NotificationManager?.showToast(cm.t('call_busy', 'User is busy on another call'), 'warning');
+            } else if (reason === 'glare') {
+                // The other side resolved glare; ignore, our outgoing path will continue or be replaced.
+                console.log('[CallManager] Peer rejected due to glare (expected)');
+                return;
+            } else {
+                window.NotificationManager?.showToast(cm.t('call_rejected', 'Call rejected'), 'info');
+            }
+            cm.endCall(true, true);
         }
     };
 

@@ -126,7 +126,18 @@ echo.
 :START_SILENT
 cd /d "%PROJECT_DIR%"
 
-echo %BOLD%%BLUE%[1/4]%RESET% %WHITE%> Starting Docker containers (Nginx + Coturn)...%RESET%
+netstat -ano | findstr /R /C:":8000 .*LISTENING" >nul 2>&1
+if not errorlevel 1 (
+    echo %RED%ERROR: Port 8000 is already in use!%RESET%
+    for /f "tokens=5" %%a in ('netstat -ano ^| findstr /R /C:":8000 .*LISTENING"') do echo %YELLOW%  Port 8000 is held by PID %%a%RESET%
+    echo %YELLOW%  Stop it with menu option [4] or close the other server window.%RESET%
+    echo.
+    echo %WHITE%Press any key to return to menu...%RESET%
+    pause >nul
+    goto MENU
+)
+
+echo %BOLD%%BLUE%[1/4]%RESET% %WHITE%^> Starting Docker containers (Nginx + Coturn)...%RESET%
 %DOCKER_COMPOSE% up -d
 if errorlevel 1 (
     echo %RED%  ✗ Failed to start containers. Check docker-compose.yml and logs.%RESET%
@@ -137,7 +148,7 @@ if errorlevel 1 (
 )
 echo.
 
-echo %BOLD%%BLUE%[2/4]%RESET% %WHITE%> Activating environment...%RESET%
+echo %BOLD%%BLUE%[2/4]%RESET% %WHITE%^> Activating environment...%RESET%
 if exist "%PROJECT_DIR%\.venv\Scripts\activate.bat" (
     call "%PROJECT_DIR%\.venv\Scripts\activate.bat"
     echo %GREEN%  ✓ Virtual environment activated%RESET%
@@ -151,7 +162,7 @@ if exist "%PID_FILE%" (
     del "%PID_FILE%" >nul 2>&1
 )
 
-echo %BOLD%%BLUE%[3/4]%RESET% %WHITE%> Starting Waitress server...%RESET%
+echo %BOLD%%BLUE%[3/4]%RESET% %WHITE%^> Starting Waitress server...%RESET%
 echo.
 echo %YELLOW%╔══════════════════════════════════════════════════════════════╗%RESET%
 echo %YELLOW%║%RESET%                                                              %YELLOW%║%RESET%
@@ -170,7 +181,7 @@ python run.py
 set "EXIT_CODE=%errorlevel%"
 
 echo.
-echo %BOLD%%RED%[4/4]%RESET% %WHITE%> Stopping Docker containers...%RESET%
+echo %BOLD%%RED%[4/4]%RESET% %WHITE%^> Stopping Docker containers...%RESET%
 %DOCKER_COMPOSE% down
 if errorlevel 1 (
     echo %YELLOW%  ⚠ Could not stop containers gracefully, forcing...%RESET%
@@ -221,6 +232,13 @@ echo.
 
 :MONITOR_LOOP
 cd /d "%PROJECT_DIR%"
+netstat -ano | findstr /R /C:":8000 .*LISTENING" >nul 2>&1
+if not errorlevel 1 (
+    echo %RED%ERROR: Port 8000 is already in use. Monitor mode stopped.%RESET%
+    echo %YELLOW%  Stop the other server first (menu option [4]).%RESET%
+    pause
+    exit /b 1
+)
 %DOCKER_COMPOSE% up -d >nul 2>&1
 if exist "%PROJECT_DIR%\.venv\Scripts\activate.bat" (
     call "%PROJECT_DIR%\.venv\Scripts\activate.bat" >nul 2>&1
@@ -244,14 +262,27 @@ echo %CYAN%║%RESET%              %BOLD%%RED%■ STOPPING SERVER ■%RESET%    
 echo %CYAN%╚══════════════════════════════════════════════════════════════╝%RESET%
 echo.
 del "%AUTORESTART_FLAG%" 2>nul
-echo %BOLD%%RED%[1/1]%RESET% %WHITE%> Stopping Docker containers...%RESET%
 cd /d "%PROJECT_DIR%"
+echo %BOLD%%RED%[1/3]%RESET% %WHITE%^> Stopping app server on port 8000 and watchdog...%RESET%
+call :KILL_APP
+echo %GREEN%  ✓ App server stopped%RESET%
+echo.
+echo %BOLD%%RED%[2/3]%RESET% %WHITE%^> Stopping Docker containers...%RESET%
 %DOCKER_COMPOSE% down
 if errorlevel 1 (
     echo %YELLOW%  ⚠ Could not stop containers gracefully, forcing...%RESET%
     %DOCKER_COMPOSE% down --remove-orphans
 )
 echo %GREEN%  ✓ Containers stopped%RESET%
+echo.
+echo %BOLD%%RED%[3/3]%RESET% %WHITE%^> Checking port 8000...%RESET%
+netstat -ano | findstr /R /C:":8000 .*LISTENING" >nul 2>&1
+if errorlevel 1 (
+    echo %GREEN%  ✓ Port 8000 is free%RESET%
+) else (
+    echo %RED%  ✗ Port 8000 is still in use by PID:%RESET%
+    for /f "tokens=5" %%a in ('netstat -ano ^| findstr /R /C:":8000 .*LISTENING"') do echo     PID: %%a
+)
 echo.
 echo %GREEN%✅ Server stopped successfully%RESET%
 echo.
@@ -266,7 +297,7 @@ echo %CYAN%╔══════════════════════
 echo %CYAN%║%RESET%              %BOLD%%BLUE%ℹ SERVER STATUS ℹ%RESET%                         %CYAN%║%RESET%
 echo %CYAN%╚══════════════════════════════════════════════════════════════╝%RESET%
 echo.
-echo %BOLD%%WHITE%> Docker containers:%RESET%
+echo %BOLD%%WHITE%^> Docker containers:%RESET%
 cd /d "%PROJECT_DIR%"
 %DOCKER_COMPOSE% ps --services --filter "status=running" 2>nul | findstr /i "nginx coturn" >nul
 if errorlevel 1 (
@@ -275,7 +306,7 @@ if errorlevel 1 (
     echo   %GREEN%✅ RUNNING%RESET%
 )
 echo.
-echo %BOLD%%WHITE%> Waitress (Port 8000):%RESET%
+echo %BOLD%%WHITE%^> Waitress (Port 8000):%RESET%
 netstat -ano | findstr ":8000.*LISTENING" >nul
 if errorlevel 1 (
     echo   %RED%❌ NOT RUNNING%RESET%
@@ -285,7 +316,7 @@ if errorlevel 1 (
     )
 )
 echo.
-echo %BOLD%%WHITE%> Health Check:%RESET%
+echo %BOLD%%WHITE%^> Health Check:%RESET%
 curl -s -o nul -w "%%{http_code}" http://127.0.0.1:8000/health 2>nul | find "200" >nul
 if errorlevel 1 (
     echo   %RED%❌ NOT RESPONDING%RESET%
@@ -325,5 +356,16 @@ echo %CYAN%║%RESET%           %BOLD%%WHITE%👋 Goodbye from Dark Messenger! �
 echo %CYAN%║%RESET%                                                              %CYAN%║%RESET%
 echo %CYAN%╚══════════════════════════════════════════════════════════════╝%RESET%
 echo.
+echo %WHITE%Stopping server and containers before exit...%RESET%
+call :KILL_APP
+cd /d "%PROJECT_DIR%"
+%DOCKER_COMPOSE% down >nul 2>&1
 timeout /t 2 /nobreak >nul
+exit /b 0
+
+:KILL_APP
+del "%AUTORESTART_FLAG%" 2>nul
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$parentCmd = (Get-CimInstance Win32_Process -Filter ('ProcessId=' + $PID)).ParentProcessId; $targets = @(); $targets += (Get-NetTCPConnection -State Listen -LocalPort 8000 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess); $targets += (Get-CimInstance Win32_Process | Where-Object { $_.Name -match '^pythonw?\.exe$' -and $_.CommandLine -match 'run\.py' } | Select-Object -ExpandProperty ProcessId); $targets += (Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'cmd.exe' -and $_.ProcessId -ne $parentCmd -and $_.CommandLine -match 'start_app\.bat' } | Select-Object -ExpandProperty ProcessId); $targets = $targets | Where-Object { $_ -and $_ -ne $PID } | Sort-Object -Unique; foreach ($procId in $targets) { Stop-Process -Id $procId -Force -ErrorAction SilentlyContinue }"
+timeout /t 1 /nobreak >nul
+del "%PID_FILE%" 2>nul
 exit /b 0

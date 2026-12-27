@@ -20,7 +20,7 @@
         .use(i18nextHttpBackend)
         .use(i18nextBrowserLanguageDetector)
         .init({
-            backend: { loadPath: '/static/locales/{{lng}}/translation.json' },
+            backend: { loadPath: '/static/locales/{{lng}}/translation.json?v=20261222e' },
             fallbackLng: 'en',
             supportedLngs: ['en', 'ru'],
             detection: { order: ['localStorage', 'navigator'], lookupLocalStorage: 'app_lang' },

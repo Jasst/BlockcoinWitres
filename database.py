@@ -14,7 +14,8 @@ from asyncpg.pool import Pool
 
 from config import (DATABASE_URL, CONFIG, BLOCK_REWARD,
                     ENABLE_MINING, DIFFICULTY_ADJUSTMENT_INTERVAL,
-                    TARGET_BLOCK_TIME, MIN_DIFFICULTY, MAX_DIFFICULTY,ENABLE_STAKING)
+                    TARGET_BLOCK_TIME, MIN_DIFFICULTY, MAX_DIFFICULTY,
+                    ENABLE_STAKING, MAX_SUPPLY, COIN)
 
 logger = logging.getLogger(__name__)
 
@@ -398,6 +399,10 @@ async def _create_indexes(conn: asyncpg.Connection):
         "CREATE INDEX IF NOT EXISTS idx_coin_tx_block ON coin_transactions(block_ref)",
         "CREATE INDEX IF NOT EXISTS idx_stakes_address ON stakes(address)",
         "CREATE INDEX IF NOT EXISTS idx_offline_user ON offline_messages(user_address)",
+        "CREATE INDEX IF NOT EXISTS idx_tx_recipient_ts ON transactions(recipient, timestamp DESC, id DESC)",
+        "CREATE INDEX IF NOT EXISTS idx_tx_sender_ts ON transactions(sender, timestamp DESC, id DESC)",
+        "CREATE INDEX IF NOT EXISTS idx_tx_sender_recipient_ts ON transactions(sender, recipient, timestamp DESC, id DESC)",
+        "CREATE INDEX IF NOT EXISTS idx_tx_recipient_sender_ts ON transactions(recipient, sender, timestamp DESC, id DESC)",
     ]
     for sql in indexes:
         try:
@@ -506,15 +511,19 @@ class Blockchain:
         return row['id']
 
     async def search_messages(self, user_address: str, query: str, limit: int = 50) -> List[Dict]:
+        # Экранируем спецсимволы LIKE, чтобы пользовательский ввод не превращался
+        # в произвольный шаблон (например, "%" или "_").
+        escaped = (query or '').replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
+        limit = max(1, min(int(limit), 100))
         async with get_db_cursor() as conn:
             rows = await conn.fetch("""
                 SELECT id, sender, recipient, content, image, timestamp
                 FROM transactions
                 WHERE (sender = $1 OR recipient = $1)
-                  AND content ILIKE $2
+                  AND content ILIKE $2 ESCAPE '\\'
                 ORDER BY timestamp DESC
                 LIMIT $3
-            """, user_address, f'%{query}%', limit)
+            """, user_address, f'%{escaped}%', limit)
             return [dict(r) for r in rows]
 
     async def health_check(self) -> dict:
@@ -550,6 +559,9 @@ class Blockchain:
         async with get_db_cursor() as conn:
             try:
                 async with conn.transaction():
+                    # Сериализуем майнинг: без блокировки два воркера могли
+                    # одновременно прочитать один и тот же последний блок.
+                    await conn.execute("SELECT pg_advisory_xact_lock(847234123)")
                     current = await self._last_block_raw(conn)
                     if not current:
                         return False, "No blockchain", 0, 0
@@ -557,6 +569,13 @@ class Blockchain:
                         return False, "Blockchain moved, try again", 0, 0
                     if not await self.valid_proof_with_challenge(conn, last_proof, proof, challenge):
                         return False, "Invalid proof", 0, 0
+
+                    if MAX_SUPPLY:
+                        total_supply = await conn.fetchval(
+                            "SELECT COALESCE(SUM(balance), 0) FROM wallets"
+                        ) or 0
+                        if total_supply + BLOCK_REWARD > MAX_SUPPLY * COIN:
+                            return False, "Max supply reached", 0, 0
 
                     staking_fee = 0
                     if ENABLE_STAKING:
@@ -575,8 +594,8 @@ class Blockchain:
 
                     return True, "Success", miner_reward, block_index
             except Exception as e:
-                logger.error(f"try_mine_block error: {e}")
-                return False, str(e), 0, 0
+                logger.error(f"try_mine_block error: {e}", exc_info=True)
+                return False, "Mining failed", 0, 0
 
     async def valid_proof_with_challenge(self, conn: asyncpg.Connection, last_proof: int, proof: int, challenge: str) -> bool:
         difficulty = await self.get_difficulty(conn)

@@ -100,7 +100,7 @@
   </div>
 </div>
 
-<script src="{{ url_for('static', path='js/context-menu.js') }}"></script>
+<script src="{{ url_for('static', path='js/context-menu.js') }}?v=20261222c"></script>
 <script>
 (function() {
   if (window._groupsScriptLoaded) return;
@@ -117,7 +117,15 @@
     return str.replace(/[&<>]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[m]));
   }
   function escapeAttr(str) {
-    return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#x27;');
+    return String(str || '')
+      .replace(/\\/g, '\\\\')
+      .replace(/'/g, "\\'")
+      .replace(/\r/g, '\\r')
+      .replace(/\n/g, '\\n')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
   }
 
   function t(key, opts) { return i18next.t(key, opts); }
@@ -368,8 +376,8 @@ container.innerHTML = `<div class="empty-state">
       const label = isMe ? t('you') : addr.slice(0,16)+'…';
       const row = document.createElement('div');
       row.className = 'member-row';
-      row.innerHTML = `<div class="member-avatar">${label[0]}</div>
-                       <div class="member-info"><div>${escapeHtml(label)}</div><div class="text-muted font-mono">${addr}</div></div>
+      row.innerHTML = `<div class="member-avatar">${escapeHtml(label[0] || '?')}</div>
+                       <div class="member-info"><div>${escapeHtml(label)}</div><div class="text-muted font-mono">${escapeHtml(addr)}</div></div>
                        ${isMe ? `<span class="member-badge">${t('me')}</span>` : ''}
                        ${addr === currentGroup?.creator ? `<span class="member-badge">${t('owner')}</span>` : ''}
                        ${withRemove && !isMe && addr !== currentGroup?.creator ? `

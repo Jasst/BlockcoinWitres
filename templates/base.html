@@ -9,6 +9,25 @@
   <meta name="user-address" content="{{ address|default('', true) }}">
   <title>{% block title %}BiChat{% endblock %}</title>
 
+  <script>
+    // Mark touch devices before first paint so CSS can suppress native text
+    // selection / long-press callout on elements that open the custom menu.
+    (function () {
+      var root = document.documentElement;
+      function markTouch() { root.classList.add('is-touch'); }
+      try {
+        var mq = window.matchMedia;
+        var coarse = !!(mq && mq('(pointer: coarse)').matches);
+        var hasFine = !!(mq && mq('(any-pointer: fine)').matches);
+        if (coarse || ('ontouchstart' in window && !hasFine)) markTouch();
+      } catch (e) {}
+      window.addEventListener('touchstart', markTouch, { capture: true, passive: true, once: true });
+      document.addEventListener('pointerdown', function (e) {
+        if (e.pointerType === 'touch') markTouch();
+      }, { capture: true, passive: true });
+    })();
+  </script>
+
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" href="{{ url_for('static', path='favicon.ico') }}" type="image/x-icon">
   <link rel="apple-touch-icon" href="{{ url_for('static', path='icon-192.png') }}">
@@ -16,13 +35,13 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="BiChat">
 
-  <link rel="stylesheet" href="{{ url_for('static', path='style.css') }}?v=20261218c">
+  <link rel="stylesheet" href="{{ url_for('static', path='style.css') }}?v=20261222h">
 
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/2.4.1/purify.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/2.4.1/purify.min.js" defer></script>
   <script src="{{ url_for('static', path='js/skeleton-loader.js') }}" defer></script>
-  <script src="{{ url_for('static', path='js/mobile-viewport.js') }}?v=20261218" defer></script>
-  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="{{ url_for('static', path='js/mobile-viewport.js') }}?v=20261218e" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
   <script src="{{ url_for('static', path='js/qr-manager.js') }}" defer></script>
 
   <style>
@@ -114,14 +133,28 @@
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>
       </button>
 
-      <div class="call-video-container" style="position: relative; width: 100%; aspect-ratio: 1/1; margin-bottom: 16px; display: none;">
-        <video id="remoteVideo" autoplay playsinline style="width: 100%; height: 100%; object-fit: cover;"></video>
-        <video id="localVideo" autoplay muted playsinline style="position: absolute; bottom: 10px; right: 10px; width: 120px; height: 90px; object-fit: cover; border-radius: 10px; border: 1px solid rgba(255,255,255,0.2); background:#111;"></video>
+      <div class="call-video-container" id="callVideoContainer" style="display: none;">
+        <video id="remoteVideo" autoplay playsinline></video>
+        <video id="localVideo" autoplay muted playsinline></video>
+        <div class="call-video-overlay">
+          <div class="call-video-topbar">
+            <span class="call-live-badge" id="callLiveBadge">LIVE</span>
+          </div>
+        </div>
       </div>
 
-      <div class="call-avatar" id="callAvatar" aria-hidden="true">
-        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+      <div class="call-voice-visual" id="callVoiceVisual">
+        <div class="call-avatar" id="callAvatar" aria-hidden="true">
+          <span class="call-avatar-ring"></span>
+          <span class="call-avatar-ring ring-2"></span>
+          <span class="call-avatar-ring ring-3"></span>
+          <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        </div>
+        <div class="voice-wave" id="voiceWave" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span>
+        </div>
       </div>
+
       <div class="call-name" id="callPartnerName">Call</div>
       <div class="call-status" id="callStatusText">Connecting...</div>
 
@@ -146,6 +179,9 @@
   <div id="incomingCallModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-label="Incoming call">
     <div class="modal call-modal" style="max-width: 340px;">
       <div class="call-avatar" aria-hidden="true">
+        <span class="call-avatar-ring"></span>
+        <span class="call-avatar-ring ring-2"></span>
+        <span class="call-avatar-ring ring-3"></span>
         <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.15 12.81 19.79 19.79 0 0 1 1.08 4.16 2 2 0 0 1 3.06 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
       </div>
       <div class="call-name" data-i18n="incoming_call">Incoming call</div>
@@ -186,14 +222,14 @@
 
   <script src="{{ url_for('static', path='js/WebSocketClient.js') }}" defer></script>
   <script src="{{ url_for('static', path='js/common.js') }}" defer></script>
-  <script src="{{ url_for('static', path='js/wordlist.js') }}"></script>
+  <script src="{{ url_for('static', path='js/wordlist.js') }}" defer></script>
   <script src="{{ url_for('static', path='js/crypto-client.js') }}" defer></script>
   <script src="{{ url_for('static', path='js/Audio_client.js') }}" defer></script>
   <script src="{{ url_for('static', path='js/notification-manager.js') }}" defer></script>
   <script src="{{ url_for('static', path='js/mnemonic-manager.js') }}" defer></script>
   <script src="{{ url_for('static', path='js/storage-encryption.js') }}" defer></script>
   <script src="{{ url_for('static', path='js/call-manager.js') }}" defer></script>
-  <script src="{{ url_for('static', path='js/core.js') }}" defer></script>
+  <script src="{{ url_for('static', path='js/core.js') }}?v=20261222g" defer></script>
   <script src="{{ url_for('static', path='js/shared-ui.js') }}" defer></script>
   <script src="{{ url_for('static', path='js/ui-enhancements.js') }}" defer></script>
 
@@ -259,10 +295,10 @@
     }
   </script>
 
-  <script src="https://unpkg.com/i18next@21.10.0/dist/umd/i18next.min.js"></script>
-  <script src="https://unpkg.com/i18next-browser-languagedetector@7.0.0/dist/umd/i18nextBrowserLanguageDetector.min.js"></script>
-  <script src="https://unpkg.com/i18next-http-backend@1.4.1/i18nextHttpBackend.min.js"></script>
-  <script src="{{ url_for('static', path='js/i18n.js') }}" defer></script>
+  <script src="https://unpkg.com/i18next@21.10.0/dist/umd/i18next.min.js" defer></script>
+  <script src="https://unpkg.com/i18next-browser-languagedetector@7.0.0/dist/umd/i18nextBrowserLanguageDetector.min.js" defer></script>
+  <script src="https://unpkg.com/i18next-http-backend@1.4.1/i18nextHttpBackend.min.js" defer></script>
+  <script src="{{ url_for('static', path='js/i18n.js') }}?v=20261222e" defer></script>
   <script>
     (function() {
       document.body.addEventListener('click', function(e) {
@@ -280,7 +316,7 @@
     })();
   </script>
 
-  <script src="{{ url_for('static', path='js/spa-nav.js') }}" defer></script>
+  <script src="{{ url_for('static', path='js/spa-nav.js') }}?v=20261218e" defer></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

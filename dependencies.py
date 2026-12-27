@@ -1,6 +1,7 @@
 """
 dependencies.py — FastAPI dependencies: auth, rate limiting
 """
+import ipaddress
 import logging
 from typing import Optional
 
@@ -18,6 +19,42 @@ logger = logging.getLogger(__name__)
 def get_session_address(request: Request) -> Optional[str]:
     """Returns the authenticated address from the session, or None."""
     return request.session.get('address')
+
+
+def get_client_ip(request: Request) -> str:
+    """Возвращает реальный IP клиента, не доверяя X-Forwarded-For от чужих.
+
+    За nginx/в Docker request.client.host — это адрес прокси (частный/loopback),
+    поэтому для него берём первый адрес X-Forwarded-For / X-Real-IP. Если же
+    запрос пришёл напрямую с публичного IP, заголовки игнорируются, чтобы их
+    нельзя было подделать для обхода rate-limit.
+    """
+    peer = request.client.host if request.client else 'unknown'
+    try:
+        peer_ip = ipaddress.ip_address(peer)
+        trusted_proxy = peer_ip.is_loopback or peer_ip.is_private or peer == 'testclient'
+    except ValueError:
+        trusted_proxy = peer in ('unknown', 'testclient')
+
+    if trusted_proxy:
+        # nginx выставляет X-Real-IP из $remote_addr — ему доверяем в первую очередь.
+        candidates = [
+            request.headers.get('x-real-ip', '').strip(),
+        ]
+        xff = request.headers.get('x-forwarded-for', '')
+        if xff:
+            # X-Forwarded-For может содержать подделанные клиентом значения в
+            # начале; реальный адрес, добавленный прокси, находится в конце.
+            candidates.append(xff.split(',')[-1].strip())
+        for candidate in candidates:
+            if not candidate:
+                continue
+            try:
+                ipaddress.ip_address(candidate)
+                return candidate
+            except ValueError:
+                continue
+    return peer
 
 
 def require_auth(request: Request) -> str:
@@ -41,7 +78,7 @@ def make_rate_limit_dep(limiter: RateLimiter, limit: int = None):
     Uses session address if available, otherwise remote IP.
     """
     def _dep(request: Request) -> None:
-        client_id = request.session.get('address') or request.client.host or 'unknown'
+        client_id = request.session.get('address') or 'ip:' + get_client_ip(request)
         allowed, remaining = limiter.is_allowed(client_id, limit)
         if not allowed:
             raise HTTPException(

@@ -36,10 +36,22 @@
     return !!(document.body && document.body.classList.contains('page-chat'));
   }
 
+  var lastSafeKey = null;
+  function updateSafeBottom() {
+    var key = window.innerWidth + 'x' + window.innerHeight;
+    if (key === lastSafeKey) return;
+    lastSafeKey = key;
+    var safeB = safeBottomInset();
+    if (safeB > 0) root.style.setProperty('--safe-bottom', safeB + 'px');
+    else root.style.removeProperty('--safe-bottom');
+  }
+
   function apply() {
     raf = 0;
     var body = document.body;
     if (!body) return;
+
+    updateSafeBottom();
 
     var active = isTextField(document.activeElement);
 
@@ -88,7 +100,7 @@
   //  probeBottom — fixed; bottom:0  → где РЕАЛЬНО нижний край экрана (как у нижней панели на «Звонках»)
   //  probeInset  — fixed; top:0; bottom:0 → какую высоту даёт inset:0 (так считается body чата)
   // На iOS PWA они могут расходиться (у вас на 54px = safe-area-inset-top).
-  var probeBottom, probeInset;
+  var probeBottom, probeInset, probeSafe;
   function ensureProbes() {
     if (probeBottom || !document.body) return;
     var css = 'position:fixed;left:0;width:0;visibility:hidden;pointer-events:none;';
@@ -98,8 +110,34 @@
     probeInset = document.createElement('div');
     probeInset.setAttribute('aria-hidden', 'true');
     probeInset.style.cssText = css + 'top:0;bottom:0';
+    probeSafe = document.createElement('div');
+    probeSafe.setAttribute('aria-hidden', 'true');
+    probeSafe.style.cssText = css + 'bottom:0;height:0;box-sizing:content-box;padding-bottom:env(safe-area-inset-bottom, 0px)';
     document.body.appendChild(probeBottom);
     document.body.appendChild(probeInset);
+    document.body.appendChild(probeSafe);
+  }
+
+  // Vertical size of the physical screen in CSS px (orientation-aware).
+  function physicalScreenHeight() {
+    var a = (window.screen && window.screen.width) || 0;
+    var b = (window.screen && window.screen.height) || 0;
+    var long = Math.max(a, b), short = Math.min(a, b);
+    return window.innerWidth > window.innerHeight ? short : long;
+  }
+
+  // Real bottom safe inset INSIDE the page viewport.
+  // Some shells (standalone PWA / WebView with reserved system bar) already end the
+  // layout viewport above the system navigation area while still reporting a non-zero
+  // env(safe-area-inset-bottom). Adding it again creates an empty strip under the UI.
+  function safeBottomInset() {
+    ensureProbes();
+    if (!probeSafe) return 0;
+    var envB = parseFloat(window.getComputedStyle(probeSafe).paddingBottom) || 0;
+    if (envB <= 0) return 0;
+    var gap = physicalScreenHeight() - window.innerHeight;
+    if (gap > 0 && gap < 200) envB = Math.max(0, envB - gap);
+    return Math.round(envB);
   }
   function measureScreen() {
     ensureProbes();

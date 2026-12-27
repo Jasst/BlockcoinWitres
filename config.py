@@ -19,7 +19,7 @@ CONFIG = {
     'CACHE_SIZE_GROUPS':    32,
     'CACHE_SIZE_CONTACTS':  64,
     'CACHE_SIZE_PUBKEYS':   256,
-    'SESSION_LIFETIME':     int(os.getenv('PERMANENT_SESSION_LIFETIME', 31_536_000)),
+    'SESSION_LIFETIME':     int(os.getenv('PERMANENT_SESSION_LIFETIME') or os.getenv('SESSION_LIFETIME') or 31_536_000),
     'LOG_MAX_BYTES':        10 * 1024 * 1024,
     'LOG_BACKUP_COUNT':     5,
     'LOG_LEVEL':            os.getenv('LOG_LEVEL', 'INFO').upper(),

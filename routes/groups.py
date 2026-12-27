@@ -32,6 +32,8 @@ async def create_group(body: CreateGroupRequest, request: Request, address: str 
     invalid = [m for m in members_clean if len(m) != 64]
     if invalid:
         raise HTTPException(400, f'Invalid member addresses: {invalid[:3]}')
+    if len(members_clean) > 50:
+        raise HTTPException(400, 'Group member limit (50) reached')
     group_id = uuid.uuid4().hex
     from database import get_db_cursor
     async with get_db_cursor() as conn:
@@ -57,7 +59,7 @@ async def create_group(body: CreateGroupRequest, request: Request, address: str 
 async def delete_group(body: DeleteGroupRequest, request: Request, address: str = Depends(require_auth)):
     from database import get_db_cursor
     async with get_db_cursor() as conn:
-        row = await conn.fetchrow('SELECT id, name, creator, members FROM groups WHERE id = $1', body.group_id)
+        row = await conn.fetchrow('SELECT id, name, creator, members FROM groups WHERE id = $1 FOR UPDATE', body.group_id)
         if not row:
             raise HTTPException(404, 'Group not found')
         if row[2] != address:
@@ -65,9 +67,9 @@ async def delete_group(body: DeleteGroupRequest, request: Request, address: str 
         group_name = row[1]
         members = json.loads(row[3]) if row[3] else []
         await conn.execute('DELETE FROM groups WHERE id = $1', body.group_id)
-        # ↓↓↓ ДОБАВИТЬ ЭТУ СТРОКУ ↓↓↓
-        await conn.execute('DELETE FROM transactions WHERE recipient = $1', f'group:{body.group_id}')
-        # ↑↑↑ КОНЕЦ ВСТАВКИ ↑↑↑
+        # Сообщения группы не удаляем жёстко (данные других участников не должны
+        # пропадать); после удаления группы доступ к ним всё равно закрыт.
+        await conn.execute('DELETE FROM chat_pins WHERE chat_key = $1', f'group:{body.group_id}')
     await bump_groups_cache_version()
     from services.messaging import invalidate_conversations_cache
     for member in members:
@@ -79,7 +81,7 @@ async def delete_group(body: DeleteGroupRequest, request: Request, address: str 
 async def rename_group(body: RenameGroupRequest, request: Request, address: str = Depends(require_auth)):
     from database import get_db_cursor
     async with get_db_cursor() as conn:
-        row = await conn.fetchrow('SELECT creator, members FROM groups WHERE id = $1', body.group_id)
+        row = await conn.fetchrow('SELECT creator, members FROM groups WHERE id = $1 FOR UPDATE', body.group_id)
         if not row:
             raise HTTPException(404, 'Group not found')
         if row[0] != address:
@@ -98,7 +100,7 @@ async def rename_group(body: RenameGroupRequest, request: Request, address: str 
 async def add_group_member(body: GroupMemberRequest, request: Request, address: str = Depends(require_auth)):
     from database import get_db_cursor
     async with get_db_cursor() as conn:
-        row = await conn.fetchrow('SELECT creator, members FROM groups WHERE id = $1', body.group_id)
+        row = await conn.fetchrow('SELECT creator, members FROM groups WHERE id = $1 FOR UPDATE', body.group_id)
         if not row:
             raise HTTPException(404, 'Group not found')
         if row[0] != address:
@@ -124,7 +126,7 @@ async def add_group_member(body: GroupMemberRequest, request: Request, address: 
 async def remove_group_member(body: GroupMemberRequest, request: Request, address: str = Depends(require_auth)):
     from database import get_db_cursor
     async with get_db_cursor() as conn:
-        row = await conn.fetchrow('SELECT creator, members FROM groups WHERE id = $1', body.group_id)
+        row = await conn.fetchrow('SELECT creator, members FROM groups WHERE id = $1 FOR UPDATE', body.group_id)
         if not row:
             raise HTTPException(404, 'Group not found')
         creator = row[0]

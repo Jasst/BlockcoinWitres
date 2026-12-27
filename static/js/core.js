@@ -216,6 +216,8 @@
         return new Promise((resolve) => {
             const modal = document.createElement('div');
             modal.className = 'modal-overlay';
+            modal.id = 'unlockWalletModal';
+            modal.dataset.locked = 'true';
             modal.style.zIndex = '10000';
             modal.innerHTML = `
                 <div class="modal" style="max-width:400px;">
@@ -237,6 +239,20 @@
             const errorDiv = modal.querySelector('#unlockError');
             const confirmBtn = modal.querySelector('#confirmUnlock');
             const cancelBtn = modal.querySelector('#cancelUnlock');
+
+            // Prevent accidental dismiss (Esc/backdrop) — only explicit logout or successful unlock.
+            modal.addEventListener('click', (e) => {
+                if (e.target === modal) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                }
+            });
+            modal.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                }
+            });
 
             const attemptUnlock = async () => {
                 const pwd = passwordInput.value;
@@ -563,6 +579,48 @@
                 }
             };
             tryCall();
+            return;
+        }
+
+        // 2b. Сообщение отредактировано автором (обновляем текст на лету)
+        if (data.type === 'message_edited') {
+            try {
+                const decrypted = await processMessageDecryption(data);
+                const chatId = decrypted.chatId;
+                if (decrypted && decrypted.id) {
+                    if (window.applyMessageEditLocally) {
+                        window.applyMessageEditLocally(decrypted.id, decrypted.content || '', chatId);
+                    }
+                    const cached = window.getCachedMessages ? window.getCachedMessages(chatId) : [];
+                    const cachedMsg = cached.find(m => String(m.id) === String(decrypted.id));
+                    if (cachedMsg) {
+                        cachedMsg.content = decrypted.content || '';
+                        cachedMsg.edited = true;
+                    }
+                    if (window.updateConversationPreview && State.currentChatAddress === chatId) {
+                        window.updateConversationPreview(chatId, (decrypted.content || '').slice(0, 40) || t('edited'));
+                    }
+                }
+            } catch (e) {
+                console.error('Message edit decrypt error:', e);
+            }
+            return;
+        }
+
+        // 2c. Сообщение удалено автором (убираем у всех сразу, без перезагрузки)
+        if (data.type === 'message_deleted') {
+            try {
+                const myAddr = State.userAddress;
+                const isGroup = !!(data.isGroup || String(data.recipient || '').startsWith('group:'));
+                const chatId = isGroup
+                    ? data.recipient
+                    : (myAddr === data.sender ? data.recipient : data.sender);
+                if (window.removeMessageLocally) {
+                    window.removeMessageLocally(data.id, chatId);
+                }
+            } catch (e) {
+                console.error('Message delete handler error:', e);
+            }
             return;
         }
 

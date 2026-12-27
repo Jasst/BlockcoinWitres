@@ -91,13 +91,13 @@ async def wallet_send(body: TransferRequest, request: Request, address: str = De
     total = body.amount + TRANSFER_FEE
     from database import get_db_cursor
     async with get_db_cursor() as conn:
-        await conn.execute('BEGIN')
-        result = await conn.execute(
-            'UPDATE wallets SET balance = balance - $1 WHERE address = $2 AND balance >= $1',
+        # get_db_cursor уже открывает транзакцию: ручные BEGIN/COMMIT ломали её.
+        debited = await conn.fetchrow(
+            'UPDATE wallets SET balance = balance - $1 '
+            'WHERE address = $2 AND balance >= $1 RETURNING balance',
             total, address
         )
-        if result == "UPDATE 0":
-            await conn.execute('ROLLBACK')
+        if not debited:
             raise HTTPException(400, f'Insufficient balance. Need {total / COIN} {COIN_NAME}')
         await conn.execute(
             'INSERT INTO wallets (address, balance) VALUES ($1, $2) '
@@ -121,8 +121,10 @@ async def wallet_send(body: TransferRequest, request: Request, address: str = De
             'fee', address, STAKING_FEE_POOL_ADDRESS, TRANSFER_FEE, ts, 'transfer fee to staking pool'
         )
         if ENABLE_STAKING and services.wallet.staking_manager:
-            await services.wallet.staking_manager.add_to_fee_pool(TRANSFER_FEE, cursor=conn)
-        await conn.execute('COMMIT')
+            # Пул уже пополнен выше — пересчитываем только acc_reward_per_stake.
+            await services.wallet.staking_manager.add_to_fee_pool(
+                TRANSFER_FEE, cursor=conn, credit_pool=False
+            )
 
     # 🔔 Уведомление о переводе
     tx_data = {
@@ -254,8 +256,17 @@ async def last_proof(request: Request, address: str = Depends(require_auth)):
         difficulty = await blockchain.get_difficulty(conn)
     last_index = last.get('block_index', 0)
     challenge = secrets.token_hex(16)
+    now = time.time()
     with _mining_challenges_lock:
-        _mining_challenges.setdefault(address, {})[challenge] = time.time() + _CHALLENGE_TTL
+        own = _mining_challenges.setdefault(address, {})
+        # Удаляем просроченные челленджи этого адреса, затем ограничиваем их число.
+        for old_challenge, expires in list(own.items()):
+            if expires <= now:
+                own.pop(old_challenge, None)
+        if len(own) >= 20:
+            oldest = min(own.items(), key=lambda kv: kv[1])[0]
+            own.pop(oldest, None)
+        own[challenge] = now + _CHALLENGE_TTL
         MAX_CHALLENGES_TOTAL = 1000
         if len(_mining_challenges) > MAX_CHALLENGES_TOTAL:
             oldest_addr = min(_mining_challenges.items(), key=lambda kv: min(kv[1].values()))[0]

@@ -9,6 +9,26 @@
     const HOLD_MS = 450;          // длительность долгого нажатия
     const MOVE_TOLERANCE = 12;    // пикселей до — считаем свайпом, а не нажатием
     const HAS_POINTER = typeof window.PointerEvent === 'function';
+    const root = document.documentElement;
+
+    // Ensure touch-device mode is set even if the early <head> script was skipped.
+    function markTouchDevice() { root.classList.add('is-touch'); }
+    try {
+        const mq = window.matchMedia;
+        const coarse = !!(mq && mq('(pointer: coarse)').matches);
+        const hasFine = !!(mq && mq('(any-pointer: fine)').matches);
+        if (coarse || ('ontouchstart' in window && !hasFine)) markTouchDevice();
+    } catch (e) {}
+    window.addEventListener('touchstart', markTouchDevice, { capture: true, passive: true, once: true });
+
+    function clearNativeSelection() {
+        try {
+            const sel = window.getSelection && window.getSelection();
+            if (!sel) return;
+            if (sel.removeAllRanges) sel.removeAllRanges();
+            if (sel.empty) sel.empty();
+        } catch (e) {}
+    }
 
     let activeMenu = null;        // { el, cleanup }
     // Per-element hold state (a single global timer broke the menu when two
@@ -94,6 +114,7 @@
 
         el.addEventListener('touchstart', (e) => {
             if (!e.touches || e.touches.length !== 1) { active = false; return; }
+            if (el.classList.contains('ctx-text-select')) { active = false; return; }
             if (e.target.closest('button, a, input, textarea, select, audio, .no-hold')) { active = false; return; }
             const t0 = e.touches[0];
             sx = t0.clientX; sy = t0.clientY;
@@ -150,11 +171,19 @@
          */
         open(items, anchor, opts = {}) {
             closeMenu();
-            try { window.getSelection && window.getSelection().removeAllRanges(); } catch (e) {}
+            document.querySelectorAll('.ctx-text-select').forEach(el => el.classList.remove('ctx-text-select'));
+            clearNativeSelection();
 
             const menu = document.createElement('div');
             menu.className = 'ctx-menu';
             menu.setAttribute('role', 'menu');
+            // Never let long-press / selection start inside the popup menu itself.
+            menu.addEventListener('selectstart', (e) => e.preventDefault());
+            menu.addEventListener('dragstart', (e) => e.preventDefault());
+            menu.addEventListener('contextmenu', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+            });
 
             if (Array.isArray(items)) {
                 for (const it of items) {
@@ -228,11 +257,29 @@
         isOpen: () => !!activeMenu,
 
         /**
+         * Turn on native text selection for one message (touch devices).
+         * While active, long-press on that message selects text and shows the
+         * OS copy menu instead of opening our custom context menu.
+         */
+        enableTextSelection(el) {
+            if (!el) return;
+            document.querySelectorAll('.ctx-text-select').forEach(m => {
+                if (m !== el) m.classList.remove('ctx-text-select');
+            });
+            el.classList.add('ctx-text-select');
+            clearNativeSelection();
+        },
+
+        /**
          * Навесить обработчики на элемент: правый клик + долгое нажатие.
          * buildItems(targetEl, {x,y}) -> массив items
          */
         bind(el, buildItems, opts = {}) {
+            // Marker used by CSS to disable native selection/callout on touch devices.
+            if (el.classList) el.classList.add('ctx-bound');
             el.addEventListener('contextmenu', (e) => {
+                // Text-selection mode: let the browser's native copy menu through.
+                if (el.classList.contains('ctx-text-select')) return;
                 // Always stop the native menu and stop bubbling so the global
                 // document contextmenu listener can't immediately close ours.
                 e.preventDefault();
@@ -265,7 +312,7 @@
                     haptic(15);
                     suppressClickUntil = Date.now() + 900;
                     holdFired = true;
-                    try { window.getSelection && window.getSelection().removeAllRanges(); } catch (e) {}
+                    clearNativeSelection();
                     // подсветка-«отклик»: цель слегка сжимается перед появлением меню
                     el.classList.add('ctx-press');
                     setTimeout(() => el.classList.remove('ctx-press'), 200);
@@ -284,6 +331,7 @@
 
             if (HAS_POINTER) {
                 el.addEventListener('pointerdown', (e) => {
+                    if (el.classList.contains('ctx-text-select')) return;
                     if (e.pointerType === 'mouse' && e.button !== 0) return; // правый клик обрабатывается выше
                     if (e.target.closest('button, a, input, textarea, select, audio, .no-hold')) return;
                     startHold(e.clientX, e.clientY);
@@ -298,6 +346,7 @@
             } else {
                 // Fallbacks (iOS Safari <13 / old Android WebView)
                 el.addEventListener('touchstart', (e) => {
+                    if (el.classList.contains('ctx-text-select')) return;
                     if (e.target.closest('button, a, input, textarea, select, audio, .no-hold')) return;
                     const t0 = e.touches[0];
                     if (!t0) return;
@@ -344,17 +393,45 @@
     // Safety net: a native context menu that wasn't handled by a bound element
     // closes our custom menu. Ignore events already handled (defaultPrevented).
     document.addEventListener('contextmenu', (e) => {
+        const t = e.target;
+        if (t && t.closest && t.closest('.ctx-menu')) {
+            e.preventDefault();
+            return;
+        }
         if (e.defaultPrevented) return;
         if (activeMenu) closeMenu();
     });
 
-    // While a custom context menu is open, block accidental text selection
-    // (mobile long-press can select message text before/around menu open).
+    // Block accidental text selection on touch: native long-press can start
+    // selecting a message before our hold timer opens the custom menu.
     document.addEventListener('selectstart', (e) => {
-        if (!activeMenu) return;
         const t = e.target;
+        if (t && t.closest && t.closest('.ctx-menu')) { e.preventDefault(); return; }
         const tag = ((t && t.tagName) || '').toLowerCase();
-        if (tag === 'input' || tag === 'textarea' || (t && t.isContentEditable)) return;
-        e.preventDefault();
-    });
+        if (tag === 'input' || tag === 'textarea' || tag === 'select' || (t && t.isContentEditable)) return;
+        if (!activeMenu && t && t.closest && t.closest('.ctx-text-select')) return;
+        const inBound = !!(t && t.closest && t.closest('.ctx-bound'));
+        if (activeMenu || (root.classList.contains('is-touch') && inBound)) {
+            e.preventDefault();
+        }
+    }, true);
+    document.addEventListener('dragstart', (e) => {
+        const t = e.target;
+        if (!t || !t.closest) return;
+        if (t.closest('.ctx-menu')) { e.preventDefault(); return; }
+        if (!root.classList.contains('is-touch')) return;
+        if (!t.closest('.ctx-text-select') && t.closest('.ctx-bound')) e.preventDefault();
+    }, true);
+
+    // Leaving text-selection mode: tapping/clicking outside the selected message
+    // restores normal long-press behavior and clears the old selection.
+    document.addEventListener('click', (e) => {
+        const t = e.target;
+        const inside = !!(t && t.closest && t.closest('.ctx-text-select'));
+        if (inside) return;
+        const activeSelectable = document.querySelector('.ctx-text-select');
+        if (!activeSelectable) return;
+        document.querySelectorAll('.ctx-text-select').forEach(el => el.classList.remove('ctx-text-select'));
+        clearNativeSelection();
+    }, true);
 })();

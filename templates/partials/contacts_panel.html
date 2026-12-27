@@ -29,7 +29,7 @@
 </div>
 
 
-<script src="{{ url_for('static', path='js/context-menu.js') }}"></script>
+<script src="{{ url_for('static', path='js/context-menu.js') }}?v=20261222c"></script>
 <script>
 (function() {
   if (window._contactsScriptLoaded) return;
@@ -47,7 +47,17 @@
     div.textContent = str ?? '';
     return div.innerHTML;
   };
-  const escapeAttr = (str) => String(str ?? '').replace(/'/g, "&#39;").replace(/"/g, "&quot;");
+  // Экранирование для значений внутри inline-обработчиков (JS-строка в HTML-атрибуте):
+  // обратный слэш и кавычки должны пережить и HTML-декодирование, и разбор JS.
+  const escapeAttr = (str) => String(str ?? '')
+    .replace(/\\/g, '\\\\')
+    .replace(/'/g, "\\'")
+    .replace(/\r/g, '\\r')
+    .replace(/\n/g, '\\n')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
   const isValidAddress = (addr) => ADDRESS_REGEX.test(String(addr || '').trim());
   const isValidName = (name) => {
     const n = String(name || '').trim();

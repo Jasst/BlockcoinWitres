@@ -12,8 +12,15 @@ logger = logging.getLogger(__name__)
 
 
 async def add_contact(user_address: str, contact_address: str, contact_name: str) -> bool:
-    if not contact_name or not contact_name.strip():
-        contact_name = contact_address[:10] + "..."
+    user_address = (user_address or '').strip().lower()
+    contact_address = (contact_address or '').strip().lower()
+    if not user_address or not contact_address or user_address == contact_address:
+        return False
+    clean_name = ''.join(c for c in (contact_name or '').strip()
+                         if ord(c) >= 32 and ord(c) != 127).strip()
+    if not clean_name:
+        clean_name = contact_address[:10] + "..."
+    clean_name = clean_name[:50]
     try:
         async with get_db_cursor() as conn:
             await conn.execute(
@@ -21,7 +28,7 @@ async def add_contact(user_address: str, contact_address: str, contact_name: str
                 'VALUES ($1, $2, $3, $4) '
                 'ON CONFLICT(user_address, contact_address) DO UPDATE SET '
                 'contact_name = EXCLUDED.contact_name, created_at = EXCLUDED.created_at',
-                user_address, contact_address, contact_name.strip(), time.time()
+                user_address, contact_address, clean_name, time.time()
             )
         await bump_contact_cache_version()   # <-- добавлен await
         return True
@@ -45,6 +52,8 @@ async def get_contacts(user_address: str) -> List[Dict[str, Any]]:
 
 
 async def update_contact_name(user_address: str, contact_address: str, new_name: str) -> bool:
+    user_address = (user_address or '').strip().lower()
+    contact_address = (contact_address or '').strip().lower()
     if not new_name or not new_name.strip():
         return False
     clean_name = ''.join(c for c in new_name.strip() if ord(c) >= 32 and ord(c) != 127)
@@ -55,7 +64,7 @@ async def update_contact_name(user_address: str, contact_address: str, new_name:
             result = await conn.execute(
                 'UPDATE contacts SET contact_name = $1 '
                 'WHERE user_address = $2 AND contact_address = $3',
-                clean_name, user_address, contact_address.lower()
+                clean_name, user_address, contact_address
             )
             updated = result != "UPDATE 0"
         if updated:
