@@ -21,27 +21,30 @@ REWARD_PRECISION = 10**12
 
 
 def init_wallet_service(blockchain):
-    """Инициализация менеджера стейкинга и создание записи в staking_state."""
+    """Инициализация менеджера стейкинга (без блокирующих операций)."""
     global _blockchain, staking_manager
     _blockchain = blockchain
     if ENABLE_STAKING:
         staking_manager = StakingManager()
-        # Создаём запись acc_reward_per_stake, если её нет
-        async def ensure_staking_state():
-            async with get_db_cursor() as conn:
-                await conn.execute("""
-                    INSERT INTO staking_state (key, value) VALUES ('acc_reward_per_stake', '0')
-                    ON CONFLICT (key) DO NOTHING
-                """)
-                # 👇 ДОБАВИТЬ ЭТО
-                await conn.execute("""
-                    INSERT INTO staking_state (key, value) VALUES ('staking_fee_ratio', $1)
-                    ON CONFLICT (key) DO NOTHING
-                """, str(STAKING_FEE_FROM_BLOCK_REWARD))
     else:
         staking_manager = None
         logger.info("Staking is DISABLED by config")
     return staking_manager
+
+
+async def ensure_staking_state():
+    """Создаёт базовые записи staking_state при старте приложения."""
+    if not ENABLE_STAKING or staking_manager is None:
+        return
+    async with get_db_cursor() as conn:
+        await conn.execute("""
+            INSERT INTO staking_state (key, value) VALUES ('acc_reward_per_stake', '0')
+            ON CONFLICT (key) DO NOTHING
+        """)
+        await conn.execute("""
+            INSERT INTO staking_state (key, value) VALUES ('staking_fee_ratio', $1)
+            ON CONFLICT (key) DO NOTHING
+        """, str(STAKING_FEE_FROM_BLOCK_REWARD))
 
 
 class StakingManager:
@@ -70,22 +73,27 @@ class StakingManager:
         )
 
     # ========== Пополнение пула от комиссий ==========
-    async def add_to_fee_pool(self, amount_sats: int, cursor=None):
-        """Добавляет комиссию в пул стейкинга и пересчитывает acc_reward_per_stake."""
+    async def add_to_fee_pool(self, amount_sats: int, cursor=None, credit_pool: bool = True):
+        """Добавляет комиссию в пул стейкинга и пересчитывает acc_reward_per_stake.
+
+        credit_pool=False используется, когда баланс пула уже зачислен вызывающим
+        кодом (иначе одна и та же комиссия попадала бы в пул дважды).
+        """
         if not ENABLE_STAKING:
             return
         if cursor is None:
             async with get_db_cursor() as cur:
-                await self.add_to_fee_pool(amount_sats, cursor=cur)
+                await self.add_to_fee_pool(amount_sats, cursor=cur, credit_pool=credit_pool)
             return
 
         current_acc = await self._get_acc_reward_per_stake(cursor)
 
-        await cursor.execute(
-            'INSERT INTO wallets (address, balance) VALUES ($1, $2) '
-            'ON CONFLICT(address) DO UPDATE SET balance = wallets.balance + $2',
-            self.pool_address, amount_sats
-        )
+        if credit_pool:
+            await cursor.execute(
+                'INSERT INTO wallets (address, balance) VALUES ($1, $2) '
+                'ON CONFLICT(address) DO UPDATE SET balance = wallets.balance + $2',
+                self.pool_address, amount_sats
+            )
 
         total_staked = await cursor.fetchval(
             "SELECT COALESCE(SUM(amount), 0) FROM stakes WHERE active=1"

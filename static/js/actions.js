@@ -303,7 +303,7 @@
     document.getElementById('filePreview')?.remove();
 
     const tempId = 'temp-' + Date.now();
-    const tempMsg = { id: tempId, sender: State.userAddress, recipient, content, timestamp: Date.now()/1000, is_mine: true, status: 'sent' };
+    const tempMsg = { id: tempId, sender: State.userAddress, recipient, content, timestamp: Date.now()/1000, is_mine: true, status: 'sent', reply_to_id: replyToId };
     const container = document.getElementById('messagesContainer');
     if (container) {
         const emptyState = container.querySelector('.empty-state');
@@ -681,27 +681,7 @@
         const deleteBtn = e.target.closest('.delete-btn');
         if (deleteBtn && deleteBtn.dataset.id) {
             e.preventDefault();
-            const msgId = deleteBtn.dataset.id;
-            const confirmed = await window.showConfirmModal(t('delete_message_title'), t('delete_message_confirm'));
-            if (confirmed) {
-                const res = await fetch('/delete_message', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ message_id: parseInt(msgId) })
-                });
-                if (res.ok) {
-                    const msgDiv = document.getElementById('msg-' + msgId);
-                    if (msgDiv) {
-                         msgDiv.querySelectorAll('[data-object-url]').forEach(el => {
-                            URL.revokeObjectURL(el.dataset.objectUrl);
-                         });
-                         msgDiv.remove();
-                    }
-                    window.loadConversations();
-                } else {
-                    window.NotificationManager?.showToast(t('delete_failed'), 'error');
-                }
-            }
+            await doDeleteMessage(deleteBtn.dataset.id);
         }
 
         // Закрыть контекстное меню при клике вне его
@@ -727,13 +707,13 @@
         return text.trim();
     }
 
-    function findCachedMessage(msgId) {
-        const chatId = State.currentChatAddress;
-        if (!chatId || !window.getCachedMessages) return null;
-        return window.getCachedMessages(chatId).find(m => String(m.id) === String(msgId)) || null;
+    function findCachedMessage(msgId, chatId) {
+        const targetChat = chatId || State.currentChatAddress;
+        if (!targetChat || !window.getCachedMessages) return null;
+        return window.getCachedMessages(targetChat).find(m => String(m.id) === String(msgId)) || null;
     }
 
-    function applyMessageEditLocally(msgId, newText) {
+    function applyMessageEditLocally(msgId, newText, chatId) {
         const sel = `.message[data-message-id="${msgId}"], .message[data-id="${msgId}"]`;
         document.querySelectorAll(sel).forEach(el => {
             const p = el.querySelector('.content p');
@@ -744,40 +724,100 @@
                 }
             }
         });
-        const cached = findCachedMessage(msgId);
-        if (cached) cached.content = newText;
+        // Обновляем цитаты ответов, ссылающиеся на это сообщение.
+        document.querySelectorAll(`.reply-ref[data-reply-to="${CSS.escape(String(msgId))}"] .reply-ref-text`).forEach(el => {
+            el.textContent = String(newText || '').slice(0, 120);
+        });
+        const cached = findCachedMessage(msgId, chatId);
+        if (cached) {
+            cached.content = newText;
+            cached.edited = true;
+        }
     }
+    window.applyMessageEditLocally = applyMessageEditLocally;
+
+    // Локально убирает сообщение из DOM, кэша, закрепа и цитаты ответа.
+    function removeMessageLocally(msgId, chatId, opts = {}) {
+        if (msgId === undefined || msgId === null || msgId === '') return;
+        const idStr = String(msgId);
+        const targetChat = chatId || (window.State && State.currentChatAddress) || '';
+        const esc = (window.CSS && CSS.escape)
+            ? CSS.escape(idStr)
+            : idStr.replace(/["\\]/g, '\\$&');
+
+        const els = new Set();
+        document.querySelectorAll(`#msg-${esc}`).forEach(el => els.add(el));
+        document.querySelectorAll(`.message[data-message-id="${esc}"], .message[data-id="${esc}"]`).forEach(el => els.add(el));
+        els.forEach(el => {
+            el.querySelectorAll('[data-object-url]').forEach(x => {
+                try { URL.revokeObjectURL(x.dataset.objectUrl); } catch (e) {}
+            });
+            el.remove();
+        });
+
+        // Чистим кэш во всех чатах, на случай если chatId не совпал
+        if (window.messagesCache) {
+            for (const [cid, arr] of window.messagesCache.entries()) {
+                const idx = arr.findIndex(m => String(m.id) === idStr);
+                if (idx >= 0) {
+                    arr.splice(idx, 1);
+                    const idSet = window._messageIdSets?.get(cid);
+                    if (idSet) { idSet.delete(parseInt(idStr, 10)); idSet.delete(idStr); }
+                }
+            }
+        }
+
+        // Сбрасываем активный ответ, если цитировали удалённое сообщение
+        const box = document.getElementById('replyQuoteBox');
+        if (box && box.dataset.messageId && String(box.dataset.messageId) === idStr && window.clearReplyQuote) {
+            window.clearReplyQuote();
+        }
+
+        // Если сообщение было закреплено — открепляем
+        try {
+            for (const chat of new Set([State.currentChatAddress, targetChat])) {
+                if (!chat) continue;
+                const pin = window.getPinnedForChat ? window.getPinnedForChat(chat) : null;
+                if (pin && String(pin.messageId) === idStr) {
+                    if (window.setPinnedForChat) window.setPinnedForChat(chat, null);
+                    else if (window.unpinMessage) window.unpinMessage(chat);
+                }
+            }
+        } catch (e) {}
+
+        if (opts.reloadConversations !== false && typeof window.loadConversations === 'function') {
+            window.loadConversations();
+        }
+    }
+    window.removeMessageLocally = removeMessageLocally;
 
     async function doDeleteMessage(msgId) {
         const confirmed = await window.showConfirmModal(t('delete_message_title'), t('delete_message_confirm'));
         if (!confirmed) return;
+        const chatId = (window.State && State.currentChatAddress) || resolveMessageChatAddress(msgId);
+        // Убираем из интерфейса сразу, не дожидаясь ответа сервера
+        removeMessageLocally(msgId, chatId, { reloadConversations: false });
         try {
             const res = await fetch('/delete_message', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ message_id: parseInt(msgId) })
+                body: JSON.stringify({ message_id: parseInt(msgId, 10) })
             });
             if (res.ok) {
-                const msgDiv = document.getElementById('msg-' + msgId);
-                if (msgDiv) {
-                    msgDiv.querySelectorAll('[data-object-url]').forEach(el => URL.revokeObjectURL(el.dataset.objectUrl));
-                    msgDiv.remove();
-                }
-                if (window.clearMessageCacheForId) window.clearMessageCacheForId(State.currentChatAddress, msgId);
-                // If the deleted message was pinned - unpin it automatically
-                try {
-                    const _pr = localStorage.getItem('pinned_' + State.currentChatAddress);
-                    if (_pr && String(JSON.parse(_pr).messageId) === String(msgId)) {
-                        window.unpinMessage(State.currentChatAddress);
-                    }
-                } catch (e) {}
                 window.loadConversations();
                 window.NotificationManager?.showToast(t('message_deleted'), 'success');
             } else {
+                // Удаление не прошло — возвращаем актуальное состояние с сервера
+                if (window.loadMessagesForConversation && State.currentChatAddress) {
+                    try { await window.loadMessagesForConversation(State.currentChatAddress, false); } catch (e) {}
+                }
                 window.NotificationManager?.showToast(t('delete_failed'), 'error');
             }
         } catch (err) {
             console.error('Delete error:', err);
+            if (window.loadMessagesForConversation && State.currentChatAddress) {
+                try { await window.loadMessagesForConversation(State.currentChatAddress, false); } catch (e) {}
+            }
             window.NotificationManager?.showToast(t('delete_failed'), 'error');
         }
     }
@@ -809,7 +849,8 @@
         contact: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>',
         call: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.4 2.1L8.1 10a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.6 1.9z"/></svg>',
         info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>',
-        hide: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.9 4.24A9.1 9.1 0 0 1 12 4c7 0 10 8 10 8a18 18 0 0 1-2.16 3.19"/><path d="M6.61 6.61A18 18 0 0 0 2 12s3 8 10 8a9 9 0 0 0 5.39-1.61"/><path d="M14.12 14.12A3 3 0 1 1 9.88 9.88"/><path d="M2 2l20 20"/></svg>'
+        hide: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.9 4.24A9.1 9.1 0 0 1 12 4c7 0 10 8 10 8a18 18 0 0 1-2.16 3.19"/><path d="M6.61 6.61A18 18 0 0 0 2 12s3 8 10 8a9 9 0 0 0 5.39-1.61"/><path d="M14.12 14.12A3 3 0 1 1 9.88 9.88"/><path d="M2 2l20 20"/></svg>',
+        selectText: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 22h-1a4 4 0 0 1-4-4V6a4 4 0 0 1 4-4h1"/><path d="M7 22h1a4 4 0 0 0 4-4v-1"/><path d="M7 2h1a4 4 0 0 1 4 4v1"/><path d="M3 6h4"/><path d="M17 6h4"/><path d="M3 18h4"/><path d="M17 18h4"/></svg>'
     };
     window.CTX_ICONS = CTX_ICONS; // shared set for ui.js / contacts / groups
     // Shared loading spinner (SVG, no emoji) for inline button states
@@ -873,6 +914,7 @@
 
         const isOwn = messageEl.classList.contains('sent') || messageEl.classList.contains('message-own');
         const messageContent = getMessageText(messageEl);
+        const isTouch = document.documentElement.classList.contains('is-touch');
         let isPinned = false;
         try {
             const _addr = (window.State && State.currentChatAddress) || '';
@@ -883,9 +925,8 @@
         return [
             {
                 icon: CTX_ICONS.copy,
-                // Ѓез текста в пункте: полнаЯ подпись С в title/aria-label.
                 title: t('copy_message'),
-                label: '',
+                label: t('copy'),
                 onClick: () => {
                     const done = () => window.NotificationManager?.showToast(t('copied_to_clipboard'), 'success');
                     if (navigator.clipboard?.writeText) {
@@ -896,11 +937,25 @@
                 }
             },
             {
+                icon: CTX_ICONS.selectText,
+                label: t('select_text'),
+                hidden: !isTouch || !messageContent,
+                onClick: () => {
+                    window.ContextMenu?.enableTextSelection(messageEl);
+                    window.NotificationManager?.showToast(t('select_text_hint'), 'info');
+                }
+            },
+            {
                 icon: CTX_ICONS.reply,
                 label: t('reply'),
                 onClick: () => {
                     // WhatsApp-style: attach a quote chip above the input + highlight the source message
-                    const senderName = messageEl.querySelector('.content strong')?.textContent || '';
+                    let senderName = messageEl.querySelector('.content strong')?.textContent || '';
+                    if (!senderName) {
+                        senderName = isOwn
+                            ? t('you')
+                            : (document.getElementById('currentChatName')?.textContent || '');
+                    }
                     window.attachReplyQuote({
                         messageId: msgId,
                         sender: senderName,
@@ -915,21 +970,74 @@
                 onClick: async () => {
                     const newText = await window.showPromptModal(t('edit'), t('edit_message_prompt'), messageContent);
                     if (newText === null || newText.trim() === '' || newText.trim() === messageContent.trim()) return;
+                    const trimmed = newText.trim();
                     try {
+                        const keys = await window.ensureKeys();
+                        const chatAddress = (window.State && State.currentChatAddress) || resolveMessageChatAddress(msgId);
+                        const isGroupChat = String(chatAddress || '').startsWith('group:');
+                        const senderPub = DarkCrypto._toBase64(keys.compressedPubKey);
+                        const body = { message_id: parseInt(msgId, 10) };
+
+                        if (isGroupChat) {
+                            const groupId = chatAddress.split(':')[1];
+                            const gRes = await fetch('/get_groups');
+                            const gData = await gRes.json();
+                            const freshGroup = gData.groups?.find(g => g.id === groupId);
+                            const members = freshGroup?.members || [];
+                            if (!members.length) throw new Error(t('group_members_not_loaded'));
+                            const encryptedMap = {};
+                            for (const addr of members) {
+                                const pubKeyB64 = await window.getPubKey(addr);
+                                const pubKeyBytes = DarkCrypto._fromBase64(pubKeyB64);
+                                const shared = await DarkCrypto.getSharedSecret(keys.ecdhPrivateKey, pubKeyBytes);
+                                const { ciphertext, iv } = await DarkCrypto.encryptAES(shared, trimmed);
+                                const enc = {
+                                    ciphertext: DarkCrypto._arrayBufferToBase64(ciphertext),
+                                    iv: DarkCrypto._toBase64(iv)
+                                };
+                                encryptedMap[addr] = { text: enc, sender_pubkey: senderPub };
+                                if (addr === State.userAddress) encryptedMap[addr].self_text = { ...enc };
+                            }
+                            body.encrypted_map = encryptedMap;
+                        } else {
+                            if (!chatAddress) throw new Error(t('edit_failed'));
+                            const pubRes = await fetch(`/get_public_key/${chatAddress}`);
+                            if (!pubRes.ok) throw new Error(t('recipient_pubkey_not_found'));
+                            const pubData = await pubRes.json();
+                            const recipientPubKeyBytes = DarkCrypto._fromBase64(pubData.public_key);
+                            const shared = await DarkCrypto.getSharedSecret(keys.ecdhPrivateKey, recipientPubKeyBytes);
+                            const enc = await DarkCrypto.encryptAES(shared, trimmed);
+                            const selfShared = await DarkCrypto.getSharedSecret(keys.ecdhPrivateKey, keys.compressedPubKey);
+                            const selfEnc = await DarkCrypto.encryptAES(selfShared, trimmed);
+                            body.payload = {
+                                text: {
+                                    ciphertext: DarkCrypto._arrayBufferToBase64(enc.ciphertext),
+                                    iv: DarkCrypto._toBase64(enc.iv)
+                                },
+                                self_text: {
+                                    ciphertext: DarkCrypto._arrayBufferToBase64(selfEnc.ciphertext),
+                                    iv: DarkCrypto._toBase64(selfEnc.iv)
+                                },
+                                sender_pubkey: senderPub
+                            };
+                        }
+
                         const res = await fetch('/edit_message', {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ message_id: parseInt(msgId), content: newText.trim() })
+                            body: JSON.stringify(body)
                         });
                         if (res.ok) {
-                            applyMessageEditLocally(msgId, newText.trim());
+                            applyMessageEditLocally(msgId, trimmed, chatAddress);
                             window.NotificationManager?.showToast(t('message_edited'), 'success');
                         } else {
-                            window.NotificationManager?.showToast(t('edit_failed'), 'error');
+                            let errText = '';
+                            try { errText = (await res.json()).error || ''; } catch (e) {}
+                            window.NotificationManager?.showToast(errText || t('edit_failed'), 'error');
                         }
                     } catch (err) {
                         console.error('Edit error:', err);
-                        window.NotificationManager?.showToast(t('edit_failed'), 'error');
+                        window.NotificationManager?.showToast(err?.message || t('edit_failed'), 'error');
                     }
                 }
             },
@@ -986,7 +1094,7 @@
             {
                 icon: CTX_ICONS.trash,
                 title: t('delete_message'),
-                label: '',
+                label: t('delete'),
                 danger: true,
                 hidden: !isOwn,
                 onClick: () => doDeleteMessage(msgId)
@@ -998,6 +1106,8 @@
     document.addEventListener('contextmenu', (e) => {
         const messageEl = e.target.closest('.message');
         if (!messageEl || !window.ContextMenu) return;
+        // Text-selection mode: allow the browser's native copy menu.
+        if (messageEl.classList.contains('ctx-text-select')) return;
         // Never open a second menu when one is already active (fixes the
         // "double context menu" seen on some Android long-press combos).
         if (window.ContextMenu.isOpen()) return;
@@ -1251,6 +1361,7 @@
                 <div class="reply-quote-text truncate">${escapeHtml(shortText)}</div>
             </div>
             <button type="button" class="reply-quote-close" aria-label="Cancel reply"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>`;
+        box.dataset.messageId = String(_replyQuote.messageId || '');
         box.classList.add('active');
         box.querySelector('.reply-quote-body').addEventListener('click', () => {
             window.scrollToAndHighlightMessage(_replyQuote.messageId);

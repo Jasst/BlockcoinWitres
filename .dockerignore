@@ -51,3 +51,13 @@ Dockerfile*
 *.key
 *.pem
 ssl/
+.env
+.env.*
+turnserver.conf
+nginx.conf
+docker-compose.yml
+*.zip
+*.bat
+*.ps1
+app.pid
+scripts/

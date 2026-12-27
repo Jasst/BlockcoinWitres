@@ -162,6 +162,9 @@
         if (!container || !messages.length) return;
         let lastDateKey = null;
         const fragment = document.createDocumentFragment();
+        // Messages are built inside a detached fragment, so document.getElementById
+        // cannot find the referenced message while rendering — pass a lookup map.
+        const byId = new Map(messages.map(m => [String(m.id), m]));
         for (const msg of messages) {
             const msgDate = new Date(msg.timestamp * 1000);
             const dateKey = `${msgDate.getFullYear()}-${msgDate.getMonth()}-${msgDate.getDate()}`;
@@ -172,7 +175,7 @@
                 fragment.appendChild(divider);
                 lastDateKey = dateKey;
             }
-            fragment.appendChild(createMessageElement(msg));
+            fragment.appendChild(createMessageElement(msg, byId));
         }
         container.appendChild(fragment);
     }
@@ -372,7 +375,7 @@
         State.topObserver.observe(firstMsg);
     }
 
-    function createMessageElement(msg) {
+    function createMessageElement(msg, contextById) {
         const messageDiv = document.createElement('div');
         messageDiv.id = 'msg-' + msg.id;
         const ownClass = msg.is_mine ? 'message-own' : '';
@@ -396,7 +399,7 @@
             let imageUrl = msg.image;
             if (!imageUrl.startsWith('data:image') && !imageUrl.startsWith('http'))
                 imageUrl = 'data:image/jpeg;base64,' + imageUrl;
-            mediaHtml = `<img src="${Utils.escapeHtml(imageUrl)}" alt="Image" loading="lazy" onclick="openImageModal('${Utils.escapeHtml(imageUrl)}')" style="cursor:pointer;max-width:100%;border-radius:6px;margin:4px 0;">`;
+            mediaHtml = `<img src="${Utils.escapeHtml(imageUrl)}" data-image-url="${Utils.escapeHtml(imageUrl)}" class="chat-image" alt="Image" loading="lazy" style="cursor:pointer;max-width:100%;border-radius:6px;margin:4px 0;">`;
         }
         if (msg.fileUrl && msg.fileKey && msg.fileIv) {
             const safeUrl = Utils.escapeHtml(msg.fileUrl);
@@ -409,19 +412,44 @@
             setTimeout(() => decryptAndShowAttachment(messageDiv), 0);
         }
 
-        // Ответ на сообщение: цитата, ссылка на исходное (текст берём из уже отрисованных сообщений)
+        // Ответ на сообщение: цитата, ссылка на исходное. Сначала ищем
+        // отрисованный элемент, затем — в текущем пакете/кэше сообщений
+        // (при первой отрисовке история строится в detached-фрагменте).
         let replyHtml = '';
         if (msg.reply_to_id) {
-            const refEl = document.getElementById('msg-' + msg.reply_to_id);
-            const refText = refEl ? (refEl.querySelector('.content p')?.textContent || '') : '';
-            let refSender = refEl ? (refEl.querySelector('.content strong')?.textContent || '') : '';
-            // В личном чате имени в сообщении нет: подставляем «Вы» или имя собеседника
-            if (!refSender && refEl) {
-                refSender = (refEl.classList.contains('sent') || refEl.classList.contains('message-own'))
-                    ? t('you')
-                    : (document.getElementById('currentChatName')?.textContent || '');
+            const refId = String(msg.reply_to_id);
+            const refEl = document.getElementById('msg-' + refId);
+            let refText = '';
+            let refSender = '';
+            if (refEl) {
+                refText = refEl.querySelector('.content p')?.textContent || '';
+                refSender = refEl.querySelector('.content strong')?.textContent || '';
+                // В личном чате имени в сообщении нет: подставляем «Вы» или имя собеседника
+                if (!refSender) {
+                    refSender = (refEl.classList.contains('sent') || refEl.classList.contains('message-own'))
+                        ? t('you')
+                        : (document.getElementById('currentChatName')?.textContent || '');
+                }
+            } else {
+                let refMsg = contextById ? contextById.get(refId) : null;
+                if (!refMsg && window.getCachedMessages && State.currentChatAddress) {
+                    try {
+                        refMsg = window.getCachedMessages(State.currentChatAddress)
+                            .find(m => String(m.id) === refId) || null;
+                    } catch (e) {}
+                }
+                if (refMsg) {
+                    refText = refMsg.content || '';
+                    if (refMsg.is_mine) {
+                        refSender = t('you');
+                    } else if (State.currentChatIsGroup) {
+                        refSender = refMsg.sender_name || (refMsg.sender ? String(refMsg.sender).slice(0, 10) + '…' : '');
+                    } else {
+                        refSender = document.getElementById('currentChatName')?.textContent || refMsg.sender_name || '';
+                    }
+                }
             }
-            replyHtml = `<div class="reply-ref" data-reply-to="${Utils.escapeHtml(String(msg.reply_to_id))}">` +
+            replyHtml = `<div class="reply-ref" data-reply-to="${Utils.escapeHtml(refId)}">` +
                 `<div class="reply-ref-bar"></div><div class="reply-ref-body">` +
                 `<div class="reply-ref-sender">${Utils.escapeHtml(refSender || t('reply'))}</div>` +
                 `<div class="reply-ref-text">${Utils.escapeHtml(refText.slice(0, 120) || t('message'))}</div>` +
@@ -442,13 +470,24 @@
             statusHtml = `<span class="msg-status ${cls}" aria-hidden="true"></span>`;
         }
 
-        messageDiv.innerHTML = `<div class="content">${senderName}${replyHtml}<p>${Utils.escapeHtml(msg.content || '')}</p>
+        const editedHtml = msg.edited
+            ? `<span class="msg-edited-tag">${Utils.escapeHtml(t('edited'))}</span>`
+            : '';
+        messageDiv.innerHTML = `<div class="content">${senderName}${replyHtml}<p>${Utils.escapeHtml(msg.content || '')}</p>${editedHtml}
                                ${mediaHtml}
                                <div class="meta">
                                  <span class="meta-time">${timeStr}</span>
                                  ${deleteBtn}
                                  ${statusHtml}
                                </div></div>`;
+        const chatImage = messageDiv.querySelector('img.chat-image');
+        if (chatImage) {
+            chatImage.addEventListener('click', () => {
+                if (typeof window.openImageModal === 'function') {
+                    window.openImageModal(chatImage.dataset.imageUrl || '');
+                }
+            });
+        }
         // Long press (touch) opens the same context menu as right click
         if (window.bindMessageHold) window.bindMessageHold(messageDiv);
         const refBtn = messageDiv.querySelector('.reply-ref');

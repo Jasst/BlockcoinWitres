@@ -1587,7 +1587,13 @@
 
             const fromLabel = modal.querySelector('.call-status');
             if (fromLabel) {
-                fromLabel.innerHTML = `<span>${this.t('call_from')}</span> <strong id="incomingCallerName">${this.currentPartnerName}</strong>`;
+                fromLabel.textContent = '';
+                const labelSpan = document.createElement('span');
+                labelSpan.textContent = this.t('call_from');
+                const nameStrong = document.createElement('strong');
+                nameStrong.id = 'incomingCallerName';
+                nameStrong.textContent = this.currentPartnerName || '';
+                fromLabel.append(labelSpan, ' ', nameStrong);
             }
             const incomingTitle = modal.querySelector('.call-name');
             if (incomingTitle) incomingTitle.textContent = isVideoFlag ? this.t('incoming_video_call', 'Incoming video call') : this.t('incoming_call', 'Incoming call');
@@ -1689,7 +1695,12 @@
             if (incomingModal && !incomingModal.classList.contains('hidden')) {
                 const fromLabel = incomingModal.querySelector('.call-status');
                 if (fromLabel && this.currentPartnerName) {
-                    fromLabel.innerHTML = `<span>${this.t('call_from')}</span> <strong>${this.currentPartnerName}</strong>`;
+                    fromLabel.textContent = '';
+                    const labelSpan = document.createElement('span');
+                    labelSpan.textContent = this.t('call_from');
+                    const nameStrong = document.createElement('strong');
+                    nameStrong.textContent = this.currentPartnerName;
+                    fromLabel.append(labelSpan, ' ', nameStrong);
                 }
                 const incomingTitle = incomingModal.querySelector('.call-name');
                 if (incomingTitle) incomingTitle.textContent = this.t('incoming_call');

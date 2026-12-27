@@ -7,7 +7,7 @@ import hmac
 import time
 import logging
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from dependencies import require_auth
+from dependencies import make_rate_limit_dep, require_auth
 from config import (
     TURN_ENABLED, TURN_SERVER, STUN_SERVER,
     TURN_STATIC_AUTH_SECRET, TURN_USERNAME, TURN_PASSWORD,
@@ -15,6 +15,7 @@ from config import (
 )
 from models import CallLogEntry, DeleteCallRequest
 from database import get_db_cursor
+from setup import api_limiter
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix='/calls', tags=['calls'])
@@ -40,7 +41,8 @@ def generate_turn_credentials(username: str):
     }
 
 
-@router.get('/turn-credentials')
+@router.get('/turn-credentials',
+            dependencies=[Depends(make_rate_limit_dep(api_limiter, limit=30))])
 async def get_turn_credentials(address: str = Depends(require_auth)):
     if not TURN_ENABLED:
         raise HTTPException(503, "WebRTC calls are disabled")
@@ -70,9 +72,12 @@ async def get_turn_credentials(address: str = Depends(require_auth)):
 # ЭНДПОИНТЫ ДЛЯ ИСТОРИИ ЗВОНКОВ
 # ============================================================================
 
-@router.post('/log')
+@router.post('/log',
+             dependencies=[Depends(make_rate_limit_dep(api_limiter, limit=120))])
 async def log_call(entry: CallLogEntry, address: str = Depends(require_auth)):
     """Сохраняет запись о завершённом звонке."""
+    if entry.address == address:
+        raise HTTPException(400, 'Cannot log a call to yourself')
     async with get_db_cursor() as conn:
         await conn.execute("""
             INSERT INTO call_logs (user_address, contact_address, contact_name, direction, status, duration, timestamp)

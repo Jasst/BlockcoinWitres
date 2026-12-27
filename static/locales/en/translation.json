@@ -494,6 +494,8 @@
   "unhide_chat": "Unhide chat",
   "delete_chat": "Delete chat",
   "copy_message": "Copy message",
+  "select_text": "Select text",
+  "select_text_hint": "Long-press the message text to select and copy it",
   "delete_message": "Delete message",
   "archive": "Archive",
   "archive_chat": "Archive chat",

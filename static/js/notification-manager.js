@@ -184,7 +184,7 @@
       toast.className = 'in-app-notification';
       toast.innerHTML = `
         <div class="in-app-notification-content" style="cursor:pointer;">
-          <div class="in-app-avatar">${(senderName[0] || '?').toUpperCase()}</div>
+          <div class="in-app-avatar">${this._escapeHtml((senderName[0] || '?').toUpperCase())}</div>
           <div class="in-app-body">
             <div class="in-app-sender">${this._escapeHtml(senderName)}</div>
             <div class="in-app-preview">${this._escapeHtml(preview)}</div>

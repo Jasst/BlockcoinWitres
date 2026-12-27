@@ -582,6 +582,48 @@
             return;
         }
 
+        // 2b. Сообщение отредактировано автором (обновляем текст на лету)
+        if (data.type === 'message_edited') {
+            try {
+                const decrypted = await processMessageDecryption(data);
+                const chatId = decrypted.chatId;
+                if (decrypted && decrypted.id) {
+                    if (window.applyMessageEditLocally) {
+                        window.applyMessageEditLocally(decrypted.id, decrypted.content || '', chatId);
+                    }
+                    const cached = window.getCachedMessages ? window.getCachedMessages(chatId) : [];
+                    const cachedMsg = cached.find(m => String(m.id) === String(decrypted.id));
+                    if (cachedMsg) {
+                        cachedMsg.content = decrypted.content || '';
+                        cachedMsg.edited = true;
+                    }
+                    if (window.updateConversationPreview && State.currentChatAddress === chatId) {
+                        window.updateConversationPreview(chatId, (decrypted.content || '').slice(0, 40) || t('edited'));
+                    }
+                }
+            } catch (e) {
+                console.error('Message edit decrypt error:', e);
+            }
+            return;
+        }
+
+        // 2c. Сообщение удалено автором (убираем у всех сразу, без перезагрузки)
+        if (data.type === 'message_deleted') {
+            try {
+                const myAddr = State.userAddress;
+                const isGroup = !!(data.isGroup || String(data.recipient || '').startsWith('group:'));
+                const chatId = isGroup
+                    ? data.recipient
+                    : (myAddr === data.sender ? data.recipient : data.sender);
+                if (window.removeMessageLocally) {
+                    window.removeMessageLocally(data.id, chatId);
+                }
+            } catch (e) {
+                console.error('Message delete handler error:', e);
+            }
+            return;
+        }
+
         // 3. Обычные сообщения
         if (data.type === 'message') {
             const decrypted = await processMessageDecryption(data);

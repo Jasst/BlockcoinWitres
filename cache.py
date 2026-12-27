@@ -43,6 +43,13 @@ class AsyncTTLCache:
             else:
                 self._cache.clear()
 
+    async def invalidate_user(self, address: str) -> None:
+        """Удаляет из кэша только записи, относящиеся к одному пользователю."""
+        async with self._lock:
+            keys = [k for k in self._cache if isinstance(k, tuple) and address in k]
+            for key in keys:
+                del self._cache[key]
+
     async def get_stats(self) -> dict:
         async with self._lock:
             return {
@@ -187,9 +194,17 @@ async def get_contact_name_cached(user_address: str, contact_address: str,
 
 
 async def get_user_groups_cached(address: str, cache_version: int = 0):
+    key = (address, cache_version)
+    cached = await user_groups_cache.get(key)
+    if cached is not None:
+        return cached
     from database import get_db_cursor
     async with get_db_cursor() as conn:
-        rows = await conn.fetch('SELECT id, name, creator, members, created_at FROM groups')
+        rows = await conn.fetch(
+            "SELECT id, name, creator, members, created_at FROM groups "
+            "WHERE members::jsonb @> to_jsonb($1::text)",
+            address
+        )
         groups = []
         for row in rows:
             members = json.loads(row['members'])
@@ -201,7 +216,16 @@ async def get_user_groups_cached(address: str, cache_version: int = 0):
                     'members': members,
                     'created_at': row['created_at'],
                 })
-        return groups   # теперь всегда свежие данные из БД
+    await user_groups_cache.set(key, groups)
+    return groups
+
+
+async def clear_user_caches(address: str) -> None:
+    """Очищает персональные записи кэша при выходе пользователя."""
+    await pubkey_cache.invalidate_user(address)
+    await contact_name_cache.invalidate_user(address)
+    await user_groups_cache.invalidate_user(address)
+
 
 async def clear_all_caches() -> None:
     await pubkey_cache.invalidate()

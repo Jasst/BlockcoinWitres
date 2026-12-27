@@ -40,10 +40,11 @@ services:
     container_name: Dark-postgres
     environment:
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: zXCV123zXCV
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (and keep DATABASE_URL in sync)}
       POSTGRES_DB: bichat_db
+    # Publish PostgreSQL on localhost only (do not expose the DB to external interfaces).
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - C:/backup:/docker-entrypoint-initdb.d

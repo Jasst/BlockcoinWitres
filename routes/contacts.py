@@ -17,6 +17,8 @@ router = APIRouter(tags=['contacts'])
 
 @router.post('/add_contact', status_code=201)
 async def add_contact_route(body: AddContactRequest, request: Request, address: str = Depends(require_auth)):
+    if body.address == address:
+        raise HTTPException(400, 'Cannot add yourself as a contact')
     if await add_contact(address, body.address, body.name):
         from services.messaging import invalidate_conversations_cache
         await invalidate_conversations_cache(address)
@@ -26,6 +28,8 @@ async def add_contact_route(body: AddContactRequest, request: Request, address: 
 
 @router.post('/add_contact_from_chat', status_code=201)
 async def add_contact_from_chat(body: AddContactFromChatRequest, request: Request, address: str = Depends(require_auth)):
+    if body.contact_address == address:
+        raise HTTPException(400, 'Cannot add yourself as a contact')
     contact_name = (body.contact_name or '').strip() or body.contact_address[:10] + '...'
     if await add_contact(address, body.contact_address, contact_name):
         from services.messaging import invalidate_conversations_cache

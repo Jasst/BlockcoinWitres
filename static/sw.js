@@ -156,29 +156,49 @@ self.addEventListener('notificationclick', event => {
 // ═══════════════════════════════════════════════════════════
 self.addEventListener('pushsubscriptionchange', event => {
     console.log('Push subscription expired/changed');
-    event.waitUntil(
-        self.registration.pushManager.getSubscription()
-            .then(oldSubscription => {
-                const oldEndpoint = oldSubscription ? oldSubscription.endpoint : null;
-                const vapidKey = 'BPa5fghsHcpAbmlQTdXg6WzoMC_iPaDMzFY4mc2BUipmno6sLxN6KoSfaZfgUFkh9c0B34XhBvC93WXn92xKlkw';
-                return self.registration.pushManager.subscribe({
-                    userVisibleOnly: true,
-                    applicationServerKey: urlBase64ToUint8Array(vapidKey)
-                }).then(newSubscription => {
-                    if (!newSubscription) return;
-                    return fetch('/push/renew', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            old_endpoint: oldEndpoint,
-                            subscription: newSubscription
-                        })
-                    });
-                });
-            })
-            .catch(err => console.error('Resubscribe failed:', err))
-    );
+    event.waitUntil((async () => {
+        try {
+            let oldEndpoint = event.oldSubscription && event.oldSubscription.endpoint;
+            if (!oldEndpoint) {
+                const oldSubscription = await self.registration.pushManager.getSubscription();
+                oldEndpoint = oldSubscription ? oldSubscription.endpoint : null;
+            }
+            const vapidKey = await getVapidKey();
+            const newSubscription = await self.registration.pushManager.subscribe({
+                userVisibleOnly: true,
+                applicationServerKey: urlBase64ToUint8Array(vapidKey)
+            });
+            if (!newSubscription) return;
+            // Если старый endpoint известен — привязываем новую подписку к тому же
+            // пользователю через /push/renew; иначе пробуем /push/subscribe (сессия).
+            const endpoint = oldEndpoint ? '/push/renew' : '/push/subscribe';
+            const body = oldEndpoint
+                ? JSON.stringify({ old_endpoint: oldEndpoint, subscription: newSubscription })
+                : JSON.stringify(newSubscription);
+            await fetch(endpoint, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                body
+            });
+        } catch (err) {
+            console.error('Resubscribe failed:', err);
+        }
+    })());
 });
+
+async function getVapidKey() {
+    try {
+        const res = await fetch('/push/vapid-public-key', { cache: 'no-store', credentials: 'same-origin' });
+        if (res.ok) {
+            const data = await res.json();
+            if (data && data.publicKey) return data.publicKey;
+        }
+    } catch (e) {
+        console.warn('Failed to fetch VAPID key, using fallback:', e);
+    }
+    return 'BPa5fghsHcpAbmlQTdXg6WzoMC_iPaDMzFY4mc2BUipmno6sLxN6KoSfaZfgUFkh9c0B34XhBvC93WXn92xKlkw';
+}
 
 function urlBase64ToUint8Array(base64String) {
     const padding = '='.repeat((4 - base64String.length % 4) % 4);

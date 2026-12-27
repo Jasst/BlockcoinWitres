@@ -14,8 +14,13 @@ logger = logging.getLogger(__name__)
 async def add_contact(user_address: str, contact_address: str, contact_name: str) -> bool:
     user_address = (user_address or '').strip().lower()
     contact_address = (contact_address or '').strip().lower()
-    if not contact_name or not contact_name.strip():
-        contact_name = contact_address[:10] + "..."
+    if not user_address or not contact_address or user_address == contact_address:
+        return False
+    clean_name = ''.join(c for c in (contact_name or '').strip()
+                         if ord(c) >= 32 and ord(c) != 127).strip()
+    if not clean_name:
+        clean_name = contact_address[:10] + "..."
+    clean_name = clean_name[:50]
     try:
         async with get_db_cursor() as conn:
             await conn.execute(
@@ -23,7 +28,7 @@ async def add_contact(user_address: str, contact_address: str, contact_name: str
                 'VALUES ($1, $2, $3, $4) '
                 'ON CONFLICT(user_address, contact_address) DO UPDATE SET '
                 'contact_name = EXCLUDED.contact_name, created_at = EXCLUDED.created_at',
-                user_address, contact_address, contact_name.strip(), time.time()
+                user_address, contact_address, clean_name, time.time()
             )
         await bump_contact_cache_version()   # <-- добавлен await
         return True

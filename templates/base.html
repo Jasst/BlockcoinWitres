@@ -9,6 +9,25 @@
   <meta name="user-address" content="{{ address|default('', true) }}">
   <title>{% block title %}BiChat{% endblock %}</title>
 
+  <script>
+    // Mark touch devices before first paint so CSS can suppress native text
+    // selection / long-press callout on elements that open the custom menu.
+    (function () {
+      var root = document.documentElement;
+      function markTouch() { root.classList.add('is-touch'); }
+      try {
+        var mq = window.matchMedia;
+        var coarse = !!(mq && mq('(pointer: coarse)').matches);
+        var hasFine = !!(mq && mq('(any-pointer: fine)').matches);
+        if (coarse || ('ontouchstart' in window && !hasFine)) markTouch();
+      } catch (e) {}
+      window.addEventListener('touchstart', markTouch, { capture: true, passive: true, once: true });
+      document.addEventListener('pointerdown', function (e) {
+        if (e.pointerType === 'touch') markTouch();
+      }, { capture: true, passive: true });
+    })();
+  </script>
+
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" href="{{ url_for('static', path='favicon.ico') }}" type="image/x-icon">
   <link rel="apple-touch-icon" href="{{ url_for('static', path='icon-192.png') }}">
@@ -16,13 +35,13 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="BiChat">
 
-  <link rel="stylesheet" href="{{ url_for('static', path='style.css') }}?v=20261218j">
+  <link rel="stylesheet" href="{{ url_for('static', path='style.css') }}?v=20261222h">
 
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/2.4.1/purify.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/2.4.1/purify.min.js" defer></script>
   <script src="{{ url_for('static', path='js/skeleton-loader.js') }}" defer></script>
   <script src="{{ url_for('static', path='js/mobile-viewport.js') }}?v=20261218e" defer></script>
-  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
   <script src="{{ url_for('static', path='js/qr-manager.js') }}" defer></script>
 
   <style>
@@ -203,14 +222,14 @@
 
   <script src="{{ url_for('static', path='js/WebSocketClient.js') }}" defer></script>
   <script src="{{ url_for('static', path='js/common.js') }}" defer></script>
-  <script src="{{ url_for('static', path='js/wordlist.js') }}"></script>
+  <script src="{{ url_for('static', path='js/wordlist.js') }}" defer></script>
   <script src="{{ url_for('static', path='js/crypto-client.js') }}" defer></script>
   <script src="{{ url_for('static', path='js/Audio_client.js') }}" defer></script>
   <script src="{{ url_for('static', path='js/notification-manager.js') }}" defer></script>
   <script src="{{ url_for('static', path='js/mnemonic-manager.js') }}" defer></script>
   <script src="{{ url_for('static', path='js/storage-encryption.js') }}" defer></script>
   <script src="{{ url_for('static', path='js/call-manager.js') }}" defer></script>
-  <script src="{{ url_for('static', path='js/core.js') }}" defer></script>
+  <script src="{{ url_for('static', path='js/core.js') }}?v=20261222g" defer></script>
   <script src="{{ url_for('static', path='js/shared-ui.js') }}" defer></script>
   <script src="{{ url_for('static', path='js/ui-enhancements.js') }}" defer></script>
 
@@ -276,10 +295,10 @@
     }
   </script>
 
-  <script src="https://unpkg.com/i18next@21.10.0/dist/umd/i18next.min.js"></script>
-  <script src="https://unpkg.com/i18next-browser-languagedetector@7.0.0/dist/umd/i18nextBrowserLanguageDetector.min.js"></script>
-  <script src="https://unpkg.com/i18next-http-backend@1.4.1/i18nextHttpBackend.min.js"></script>
-  <script src="{{ url_for('static', path='js/i18n.js') }}" defer></script>
+  <script src="https://unpkg.com/i18next@21.10.0/dist/umd/i18next.min.js" defer></script>
+  <script src="https://unpkg.com/i18next-browser-languagedetector@7.0.0/dist/umd/i18nextBrowserLanguageDetector.min.js" defer></script>
+  <script src="https://unpkg.com/i18next-http-backend@1.4.1/i18nextHttpBackend.min.js" defer></script>
+  <script src="{{ url_for('static', path='js/i18n.js') }}?v=20261222e" defer></script>
   <script>
     (function() {
       document.body.addEventListener('click', function(e) {

@@ -24,6 +24,14 @@ logger = logging.getLogger(__name__)
 
 PID_FILE = os.path.join(os.path.dirname(__file__), 'app.pid')
 
+# Windows-консоль может использовать cp1251/cp866 — не даём emoji/кириллице
+# в логах уронить запуск сервера из-за UnicodeEncodeError.
+try:
+    sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+    sys.stderr.reconfigure(encoding='utf-8', errors='replace')
+except Exception:
+    pass
+
 
 def save_pid():
     try:

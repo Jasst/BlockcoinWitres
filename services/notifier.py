@@ -15,10 +15,15 @@ class AsyncMessageNotifier:
     def __init__(self, max_buffer_size: int = 100):
         self.max_buffer_size = max_buffer_size
         # _buffers больше не нужен, всё храним в БД
+        # Сильные ссылки на фоновые задачи, чтобы event loop их не собрал.
+        self._background_tasks = set()
 
     async def add_message(self, user_address: str, message: dict):
         """Сохраняет сообщение в БД и отправляет push."""
         from routes.ws import manager
+        if user_address == message.get('sender'):
+            # Не отправляем пользователю его собственное сообщение (эхо).
+            return
         sent = await manager.send_personal_message(user_address, message)
 
         if not sent:
@@ -31,10 +36,11 @@ class AsyncMessageNotifier:
                 )
             logger.debug(f"User {user_address[:16]} offline, saved to DB")
 
-        # 🔥 ИСПРАВЛЕНИЕ: Отправляем push ВЛЮБОМ СЛУЧАЕ
-        # Если приложение в фоне на мобильном, WS еще жив, но JS заморожен.
-        # Push придет в Service Worker и разбудит телефон.
-        asyncio.create_task(self._send_push_for_message(user_address, message))
+        # Отправляем push в любом случае: если приложение в фоне на мобильном,
+        # WS ещё жив, но JS заморожен — push разбудит телефон через SW.
+        task = asyncio.create_task(self._send_push_for_message(user_address, message))
+        self._background_tasks.add(task)
+        task.add_done_callback(self._background_tasks.discard)
 
     async def _send_push_for_message(self, user_address: str, message: dict):
         """Отправляет push-уведомление для оффлайн-пользователя или если приложение в фоне."""
@@ -64,10 +70,10 @@ class AsyncMessageNotifier:
                 # ✅ НОВОЕ: Определяем chatId для правильной навигации и дедупликации
                 if is_group:
                     group_id = message.get('recipient', '').replace('group:', '')
-                    chat_url = f"/chat?group={group_id}"
-                    chat_id_for_push = group_id  # нормализованный ID группы
+                    chat_url = f"/chat?start_with=group:{group_id}"
+                    chat_id_for_push = group_id  # нормализованный ID группы (SW сравнивает с activeChatId)
                 else:
-                    chat_url = f"/chat?address={sender}"
+                    chat_url = f"/chat?start_with={sender}"
                     chat_id_for_push = sender  # адрес собеседника
 
                 await send_push(
@@ -92,15 +98,37 @@ class AsyncMessageNotifier:
                 await self.add_message(member, message)
 
     async def get_offline_messages(self, user_address: str) -> List[dict]:
-        """Возвращает все накопленные сообщения из БД и удаляет их."""
+        """Возвращает накопленные сообщения, НЕ удаляя их (удаление — после доставки)."""
+        rows = await self.get_offline_message_rows(user_address)
+        return [row['payload'] for row in rows]
+
+    async def get_offline_message_rows(self, user_address: str) -> List[dict]:
+        """Возвращает строки офлайн-очереди с id для безопасного подтверждения доставки."""
         from database import get_db_cursor
         async with get_db_cursor() as conn:
             rows = await conn.fetch(
-                "SELECT payload FROM offline_messages WHERE user_address = $1 ORDER BY created_at ASC",
+                "SELECT id, payload FROM offline_messages WHERE user_address = $1 ORDER BY created_at ASC",
                 user_address
             )
-            await conn.execute("DELETE FROM offline_messages WHERE user_address = $1", user_address)
-        return [json.loads(row['payload']) for row in rows]
+        result = []
+        for row in rows:
+            try:
+                payload = json.loads(row['payload'])
+            except (TypeError, ValueError):
+                payload = None
+            result.append({'id': row['id'], 'payload': payload})
+        return result
+
+    async def delete_offline_messages(self, user_address: str, ids: List[int]):
+        """Удаляет только доставленные сообщения (по их id)."""
+        if not ids:
+            return
+        from database import get_db_cursor
+        async with get_db_cursor() as conn:
+            await conn.execute(
+                "DELETE FROM offline_messages WHERE user_address = $1 AND id = ANY($2::bigint[])",
+                user_address, ids
+            )
 
     async def clear_offline_messages(self, user_address: str):
         """Удаляет все накопленные сообщения для пользователя после успешной отправки."""

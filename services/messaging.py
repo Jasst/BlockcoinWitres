@@ -1,6 +1,7 @@
 # services/messaging.py
 import logging
 import time
+from collections import OrderedDict
 from typing import Any, Dict, List
 
 from cache import get_contact_name_cached, get_contact_cache_version
@@ -142,16 +143,23 @@ async def get_conversations_list(user_address: str) -> List[Dict[str, Any]]:
 # ------------------------------------------------------------------
 # Кэширующая обёртка (TTL 2 секунды)
 # ------------------------------------------------------------------
-_conversations_cache: dict = {}
+_conversations_cache: "OrderedDict[str, tuple]" = OrderedDict()
 _CONV_CACHE_TTL = 2
+_CONV_CACHE_MAXSIZE = 2048
 
 async def get_conversations_list_cached(user_address: str) -> List[Dict[str, Any]]:
     now = time.time()
     cached = _conversations_cache.get(user_address)
     if cached and now - cached[1] < _CONV_CACHE_TTL:
+        _conversations_cache.move_to_end(user_address)
         return cached[0]
+    if cached:
+        _conversations_cache.pop(user_address, None)
     result = await get_conversations_list(user_address)
     _conversations_cache[user_address] = (result, now)
+    _conversations_cache.move_to_end(user_address)
+    while len(_conversations_cache) > _CONV_CACHE_MAXSIZE:
+        _conversations_cache.popitem(last=False)
     return result
 
 async def invalidate_conversations_cache(user_address: str = None) -> None:
